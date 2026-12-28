@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { LiveAttendanceMonitor } from "@/features/attendance/components/LiveAttendanceMonitor";
 import { AttendanceChart } from "@/features/dashboard/components/attendance-chart";
 import { ExpiringMembershipsCard } from "@/features/dashboard/components/expiring-memberships-card";
 import { OverviewStats } from "@/features/dashboard/components/overview-stats";
@@ -95,6 +96,8 @@ export default function AdminDashboardPage() {
       </Card>
 
       <OverviewStats stats={MOCK_DASHBOARD_STATS} />
+
+      <LiveAttendanceMonitor />
 
       <section
         aria-label="Analytics charts"
