@@ -1,24 +1,28 @@
-import { AboutSection } from "@/features/public/components/about-section";
-import { ContactSection } from "@/features/public/components/contact-section";
-import { FacilitiesSection } from "@/features/public/components/facilities-section";
-import { HeroSection } from "@/features/public/components/hero-section";
-import { PricingSection } from "@/features/public/components/pricing-section";
-import { PublicFooter } from "@/features/public/components/public-footer";
-import { PublicNavbar } from "@/features/public/components/public-navbar";
-import { TestimonialsSection } from "@/features/public/components/testimonials-section";
-import { TrainersSection } from "@/features/public/components/trainers-section";
+import { AboutSection } from "@/features/public-website/components/about/about-section";
+import { ContactSection } from "@/features/public-website/components/contact/contact-section";
+import { FacilitiesSection } from "@/features/public-website/components/facilities/facilities-section";
+import { PublicFooter } from "@/features/public-website/components/footer/public-footer";
+import { HeroCarousel } from "@/features/public-website/components/hero-carousel/hero-carousel";
+import { LocationSection } from "@/features/public-website/components/location/location-section";
+import { PublicNavbar } from "@/features/public-website/components/navbar/public-navbar";
+import { PricingSection } from "@/features/public-website/components/pricing/pricing-section";
+import { AnimatedStatsSection } from "@/features/public-website/components/statistics/animated-stats-section";
+import { TestimonialsSection } from "@/features/public-website/components/testimonials/testimonials-section";
+import { TrainersSection } from "@/features/public-website/components/trainers/trainers-section";
 
 export default function PublicHomePage() {
   return (
     <div className="min-h-screen bg-zinc-950 text-white">
       <PublicNavbar />
       <main>
-        <HeroSection />
+        <HeroCarousel />
+        <AnimatedStatsSection />
         <AboutSection />
         <FacilitiesSection />
         <TrainersSection />
         <PricingSection />
         <TestimonialsSection />
+        <LocationSection />
         <ContactSection />
       </main>
       <PublicFooter />
