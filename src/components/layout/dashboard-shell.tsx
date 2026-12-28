@@ -36,7 +36,11 @@ export function DashboardShell({
           searchPlaceholder={searchPlaceholder}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1400px]">
+            <React.Suspense fallback={<div className="py-8 text-xs text-muted-foreground">Loading...</div>}>
+              {children}
+            </React.Suspense>
+          </div>
         </main>
       </div>
     </div>

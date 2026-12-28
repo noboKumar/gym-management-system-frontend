@@ -68,7 +68,11 @@ export const memberNavigation: NavGroup[] = [
   {
     label: "Training & Account",
     items: [
-      { title: "PT Sessions", href: ROUTES.member.ptSessions, icon: Dumbbell },
+      {
+        title: "My Personal Training",
+        href: ROUTES.member.personalTraining,
+        icon: Dumbbell,
+      },
       { title: "Classes & Renewal", href: ROUTES.member.classes, icon: Calendar },
       { title: "Profile", href: ROUTES.member.profile, icon: UserCog },
     ],
@@ -80,9 +84,8 @@ export const trainerNavigation: NavGroup[] = [
     label: "Coaching",
     items: [
       { title: "Dashboard", href: ROUTES.trainer.dashboard, icon: LayoutDashboard },
-      { title: "My Members", href: ROUTES.trainer.members, icon: Users },
+      { title: "My PT Members", href: ROUTES.trainer.myMembers, icon: Users },
       { title: "Schedule", href: ROUTES.trainer.schedule, icon: Calendar },
-      { title: "PT Sessions", href: ROUTES.trainer.ptSessions, icon: Dumbbell },
     ],
   },
   {

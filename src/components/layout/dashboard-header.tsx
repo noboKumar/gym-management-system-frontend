@@ -60,11 +60,13 @@ export function DashboardHeader({
           <PanelLeft className="h-4 w-4" />
         </Button>
 
-        <Breadcrumbs
-          navigation={navigation}
-          rootLabel={portalLabel}
-          rootHref={rootHref}
-        />
+        <React.Suspense fallback={<div className="hidden h-4 w-32 sm:block" />}>
+          <Breadcrumbs
+            navigation={navigation}
+            rootLabel={portalLabel}
+            rootHref={rootHref}
+          />
+        </React.Suspense>
       </div>
 
       <div className="flex items-center gap-2">

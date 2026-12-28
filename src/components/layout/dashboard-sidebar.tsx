@@ -81,12 +81,14 @@ function SidebarContent({
       </div>
 
       {/* Navigation groups */}
-      <SidebarNavigation
-        groups={navigation}
-        rootHref={rootHref}
-        isCollapsed={isCollapsed}
-        onNavigate={onNavigate}
-      />
+      <React.Suspense fallback={<div className="flex-1" />}>
+        <SidebarNavigation
+          groups={navigation}
+          rootHref={rootHref}
+          isCollapsed={isCollapsed}
+          onNavigate={onNavigate}
+        />
+      </React.Suspense>
 
       {/* Desktop collapse footer */}
       {!showMobileClose ? (
