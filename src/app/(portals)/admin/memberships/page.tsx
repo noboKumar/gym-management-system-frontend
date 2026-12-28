@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { RefreshCw, Send, Snowflake } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Loader2, RefreshCw, Send, Snowflake } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
+import type { StatusVariant } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,44 +16,77 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { membersApi, type MembershipDto } from "@/features/members/members.api";
+import { useMembershipsQuery } from "@/features/members/members.queries";
 import { ROUTES } from "@/lib/constants";
 import { cn, formatBDT, formatDate } from "@/lib/utils";
-import { MOCK_BD_MEMBERS, type BDMemberRecord } from "@/mocks/bd-members";
 
-type FilterBucket =
-  | "today"
-  | "3d"
-  | "7d"
-  | "expired"
-  | "dues"
-  | "grace";
+type FilterBucket = "all" | "today" | "3d" | "7d" | "expired" | "dues" | "frozen";
 
 const BUCKET_LABELS: Record<FilterBucket, string> = {
+  all: "All Memberships",
   today: "Expiring Today",
   "3d": "Within 3 Days",
   "7d": "Within 7 Days",
   expired: "Expired",
   dues: "Outstanding Dues",
-  grace: "Grace Period",
+  frozen: "Frozen",
 };
 
-const REFERENCE_DATE = new Date("2026-12-28T00:00:00Z").getTime();
+function getDaysDiff(endDate: string): number {
+  const target = new Date(endDate).getTime();
+  const now = Date.now();
+  return Math.round((target - now) / 86_400_000);
+}
 
-function getDaysDiff(validUntil: string): number {
-  const target = new Date(`${validUntil}T00:00:00Z`).getTime();
-  return Math.round((target - REFERENCE_DATE) / 86_400_000);
+function mapMembershipStatus(status: string): StatusVariant {
+  const lower = status.toLowerCase();
+  if (lower === "active") return "active";
+  if (lower === "expired" || lower === "cancelled") return "expired";
+  if (lower === "frozen") return "frozen";
+  return "pending";
 }
 
 export default function AdminMembershipsPage() {
   const { locale } = useLanguage();
-  const [members, setMembers] = React.useState<BDMemberRecord[]>(MOCK_BD_MEMBERS);
-  const [bucket, setBucket] = React.useState<FilterBucket>("dues");
+  const queryClient = useQueryClient();
+  const { data: membershipsRes, isLoading } = useMembershipsQuery({
+    page: 1,
+    limit: 100,
+  });
+
+  const memberships = membershipsRes?.data ?? [];
+  const [bucket, setBucket] = React.useState<FilterBucket>("all");
   const [actionNotice, setActionNotice] = React.useState<string | null>(null);
 
+  const renewMutation = useMutation({
+    mutationFn: (membershipId: string) => membersApi.renewMembership(membershipId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      setActionNotice("Membership renewed successfully.");
+    },
+  });
+
+  const freezeMutation = useMutation({
+    mutationFn: ({ id, isFrozen }: { id: string; isFrozen: boolean }) =>
+      isFrozen
+        ? membersApi.unfreezeMembership(id)
+        : membersApi.freezeMembership(id, "Front-desk freeze request"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      setActionNotice("Membership freeze status updated.");
+    },
+  });
+
   const filtered = React.useMemo(() => {
-    return members.filter((m) => {
-      const diff = getDaysDiff(m.validUntil);
+    return memberships.filter((m: MembershipDto) => {
+      const diff = getDaysDiff(m.endDate);
+      const due = Number(m.dueAmountBdt ?? 0);
       switch (bucket) {
+        case "all":
+          return true;
         case "today":
           return diff === 0;
         case "3d":
@@ -59,45 +94,14 @@ export default function AdminMembershipsPage() {
         case "7d":
           return diff >= 0 && diff <= 7;
         case "expired":
-          return m.membershipStatus === "expired" || diff < 0;
+          return m.status === "EXPIRED" || diff < 0;
         case "dues":
-          return m.dueAmount > 0;
-        case "grace":
-          return m.graceDaysRemaining > 0;
+          return due > 0;
+        case "frozen":
+          return m.status === "FROZEN";
       }
     });
-  }, [members, bucket]);
-
-  const handleRenew30Days = (id: string) => {
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              membershipStatus: "active",
-              validUntil: "2027-01-28",
-              graceDaysRemaining: 0,
-            }
-          : m
-      )
-    );
-    setActionNotice("Demo renewal applied (+30 days). Record payment in Payments.");
-  };
-
-  const handleToggleFreeze = (id: string) => {
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              membershipStatus:
-                m.membershipStatus === "frozen" ? "active" : "frozen",
-            }
-          : m
-      )
-    );
-    setActionNotice("Membership freeze status updated (Demo).");
-  };
+  }, [memberships, bucket]);
 
   return (
     <div className="space-y-6">
@@ -107,7 +111,7 @@ export default function AdminMembershipsPage() {
             ? "মেয়াদ ও বকেয়া ব্যবস্থাপনা"
             : "Membership Expiry & Due Management"
         }
-        description="Track memberships expiring today, in 3/7 days, expired accounts, grace periods, and outstanding BDT dues."
+        description="Track memberships expiring today, in 3/7 days, expired accounts, frozen plans, and outstanding BDT dues."
       />
 
       {actionNotice ? (
@@ -148,80 +152,97 @@ export default function AdminMembershipsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {filtered.length === 0 ? (
+          {isLoading ? (
+            <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+              <span>Loading memberships...</span>
+            </div>
+          ) : filtered.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              No members currently match this filter.
+              No memberships currently match this filter.
             </p>
           ) : (
-            filtered.map((m) => (
-              <div
-                key={m.id}
-                className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-background/60 p-4 sm:flex-row sm:items-center"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold text-foreground">
-                      {m.name}
+            filtered.map((m) => {
+              const due = Number(m.dueAmountBdt ?? 0);
+              const paymentStatus: StatusVariant = due > 0 ? "partially_paid" : "paid";
+              return (
+                <div
+                  key={m.id}
+                  className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-background/60 p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-foreground">
+                        {m.member?.fullName ?? "Member"}
+                      </p>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {m.member?.memberCode ?? m.memberId}
+                        {m.member?.phone ? ` · ${m.member.phone}` : ""}
+                      </span>
+                      <StatusBadge
+                        status={mapMembershipStatus(m.status)}
+                        locale={locale}
+                      />
+                      <StatusBadge status={paymentStatus} locale={locale} />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {m.plan?.name ?? "Plan"} · Valid until{" "}
+                      {formatDate(m.endDate, locale)} · Due:{" "}
+                      <strong className="text-foreground">
+                        {formatBDT(due, locale)}
+                      </strong>
                     </p>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {m.memberId} · {m.phone}
-                    </span>
-                    <StatusBadge status={m.membershipStatus} locale={locale} />
-                    <StatusBadge status={m.paymentStatus} locale={locale} />
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {m.packageName} · Valid until{" "}
-                    {formatDate(m.validUntil, locale)} · Due:{" "}
-                    <strong className="text-foreground">
-                      {formatBDT(m.dueAmount, locale)}
-                    </strong>
-                    {m.graceDaysRemaining > 0
-                      ? ` · Grace: ${m.graceDaysRemaining} days`
-                      : ""}
-                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={renewMutation.isPending}
+                      onClick={() => renewMutation.mutate(m.id)}
+                      className="h-8 gap-1 text-xs"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Renew
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={freezeMutation.isPending}
+                      onClick={() =>
+                        freezeMutation.mutate({
+                          id: m.id,
+                          isFrozen: m.status === "FROZEN",
+                        })
+                      }
+                      className="h-8 gap-1 text-xs"
+                    >
+                      <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+                      {m.status === "FROZEN" ? "Unfreeze" : "Freeze"}
+                    </Button>
+
+                    <Button asChild size="sm" className="h-8 text-xs">
+                      <Link href={ROUTES.admin.payments}>Collect Due</Link>
+                    </Button>
+
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 gap-1 text-xs"
+                    >
+                      <Link href={ROUTES.admin.reports}>
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                        SMS
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleRenew30Days(m.id)}
-                    className="h-8 gap-1 text-xs"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Renew
-                  </Button>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleToggleFreeze(m.id)}
-                    className="h-8 gap-1 text-xs"
-                  >
-                    <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
-                    {m.membershipStatus === "frozen" ? "Unfreeze" : "Freeze"}
-                  </Button>
-
-                  <Button asChild size="sm" className="h-8 text-xs">
-                    <Link href={ROUTES.admin.payments}>Collect Due</Link>
-                  </Button>
-
-                  <Button
-                    asChild
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 gap-1 text-xs"
-                  >
-                    <Link href={ROUTES.admin.reports}>
-                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                      SMS
-                    </Link>
-                  </Button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>

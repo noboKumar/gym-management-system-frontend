@@ -1,41 +1,33 @@
 import { siteConfig } from "@/config/site";
 import { apiClient } from "@/lib/api-client";
-import { MOCK_BD_MEMBERS, type BDMemberRecord } from "@/mocks/bd-members";
 import type {
   GymCardBranding,
   MemberCardData,
 } from "@/types/membership-card";
 
-/**
- * Maps a member record + gym branding into a standardized MemberCardData payload.
- * When the Express backend is connected, `apiClient.get("/members/cards")` can
- * return this structure directly.
- */
-export function mapMemberToCardData(
-  member: BDMemberRecord,
-  branding: GymCardBranding
-): MemberCardData {
-  return {
-    id: member.id,
-    memberId: member.memberId,
-    memberName: member.name,
-    memberPhoto: member.photoUrl,
-    memberInitials: member.photoInitials,
-    phone: member.phone,
-    packageName: member.packageName,
-    validUntil: member.validUntil,
-    dueAmount: member.dueAmount,
-    approvalStatus: member.approvalStatus,
-    membershipStatus: member.membershipStatus,
-    paymentStatus: member.paymentStatus,
-    gymName: branding.gymName,
-    gymSubtitle: branding.gymSubtitle,
-    gymLogo: branding.gymLogoUrl,
-    accentColor: branding.accentColor,
-    qrToken: member.qrToken,
-    cardGeneratedAt: member.cardGeneratedAt,
-    cardStatus: member.cardStatus,
+export interface BackendMembershipCardDto {
+  id: string;
+  tenantId: string;
+  memberId: string;
+  qrToken: string;
+  status: "ACTIVE" | "REVOKED" | "ROTATED";
+  issuedAt: string;
+  member?: {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+    photoUrl: string | null;
+    status: string;
+    approvalStatus: string;
   };
+  currentMembership?: {
+    id: string;
+    endDate: string;
+    status: string;
+    dueAmountBdt: string | number;
+    plan?: { name: string };
+  } | null;
 }
 
 export function getDefaultGymBranding(): GymCardBranding {
@@ -47,41 +39,103 @@ export function getDefaultGymBranding(): GymCardBranding {
   };
 }
 
-export function createOpaqueQrToken(memberId: string, suffix?: string): string {
-  const cleanId = memberId.replace(/[^A-Z0-9]/gi, "").toLowerCase();
-  const nonce = suffix ?? Math.random().toString(36).slice(2, 8);
-  return `ihf_qr_${cleanId}_${nonce}`;
+function mapStatus(s: string | undefined): "active" | "expired" | "pending" | "frozen" {
+  const lower = (s ?? "pending").toLowerCase();
+  if (lower === "active") return "active";
+  if (lower === "expired") return "expired";
+  if (lower === "frozen") return "frozen";
+  return "pending";
 }
 
-/**
- * Backend-ready API service abstraction.
- * Currently resolves from centralized mock data; swap internals with `apiClient`
- * calls when Express endpoints are live.
- */
+function mapApproval(s: string | undefined): "approved" | "pending" | "rejected" {
+  const lower = (s ?? "pending").toLowerCase();
+  if (lower === "approved") return "approved";
+  if (lower === "rejected") return "rejected";
+  return "pending";
+}
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "IH";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function mapBackendCardToCardData(
+  dto: BackendMembershipCardDto,
+  branding: GymCardBranding
+): MemberCardData {
+  const memberName = dto.member?.fullName ?? "Club Member";
+  const due = Number(dto.currentMembership?.dueAmountBdt ?? 0);
+  const membershipStatus = mapStatus(dto.currentMembership?.status ?? dto.member?.status);
+
+  return {
+    id: dto.id,
+    memberId: dto.member?.memberCode ?? dto.memberId,
+    memberName,
+    memberPhoto: dto.member?.photoUrl ?? undefined,
+    memberInitials: initialsFromName(memberName),
+    phone: dto.member?.phone ?? "",
+    packageName: dto.currentMembership?.plan?.name ?? "Club Membership",
+    validUntil: dto.currentMembership?.endDate ?? new Date().toISOString(),
+    dueAmount: due,
+    approvalStatus: mapApproval(dto.member?.approvalStatus),
+    membershipStatus,
+    paymentStatus: due > 0 ? "partially_paid" : "paid",
+    gymName: branding.gymName,
+    gymSubtitle: branding.gymSubtitle,
+    gymLogo: branding.gymLogoUrl,
+    accentColor: branding.accentColor,
+    qrToken: dto.qrToken,
+    cardGeneratedAt: dto.issuedAt,
+    cardStatus: dto.status === "ACTIVE" ? "generated" : "not_generated",
+  };
+}
+
 export const memberCardService = {
-  async listCards(): Promise<MemberCardData[]> {
-    const branding = getDefaultGymBranding();
-    return MOCK_BD_MEMBERS.map((member) => mapMemberToCardData(member, branding));
-  },
-
-  /**
-   * Retrieves ONLY the authenticated member's own card.
-   * Never accepts a browser-supplied memberId to authorize another member's card.
-   */
-  async getOwnMemberCard(authenticatedMemberId: string): Promise<MemberCardData | null> {
-    const branding = getDefaultGymBranding();
-    const member = MOCK_BD_MEMBERS.find(
-      (m) => m.memberId === authenticatedMemberId || m.id === authenticatedMemberId
-    );
-    if (!member) return null;
-    return mapMemberToCardData(member, branding);
-  },
-
   async fetchGymBrandingFromApi(): Promise<GymCardBranding> {
     try {
-      return await apiClient.get<GymCardBranding>("/gym/branding");
+      const b = await apiClient.get<{
+        gymName?: string;
+        tagline?: string | null;
+        logoUrl?: string | null;
+      }>("/gym/branding");
+      return {
+        gymName: b.gymName ?? siteConfig.brandName,
+        gymSubtitle: b.tagline ?? "FITNESS CLUB",
+        gymLogoUrl: b.logoUrl ?? siteConfig.logoUrl,
+        accentColor: siteConfig.cardAccentColor,
+      };
     } catch {
       return getDefaultGymBranding();
     }
+  },
+
+  async getMyCard(signal?: AbortSignal): Promise<MemberCardData> {
+    const [card, branding] = await Promise.all([
+      apiClient.get<BackendMembershipCardDto>("/membership-cards/me", { signal }),
+      this.fetchGymBrandingFromApi(),
+    ]);
+    return mapBackendCardToCardData(card, branding);
+  },
+
+  async listCards(signal?: AbortSignal): Promise<MemberCardData[]> {
+    const [cards, branding] = await Promise.all([
+      apiClient.get<BackendMembershipCardDto[]>("/membership-cards", { signal }),
+      this.fetchGymBrandingFromApi(),
+    ]);
+    return cards.map((c) => mapBackendCardToCardData(c, branding));
+  },
+
+  async generateCards(memberIds: string[]): Promise<unknown> {
+    return apiClient.post("/membership-cards/generate", { memberIds });
+  },
+
+  async rotateCard(memberId: string): Promise<unknown> {
+    return apiClient.post(`/membership-cards/${memberId}/rotate`);
+  },
+
+  async revokeCard(memberId: string): Promise<unknown> {
+    return apiClient.post(`/membership-cards/${memberId}/revoke`);
   },
 };

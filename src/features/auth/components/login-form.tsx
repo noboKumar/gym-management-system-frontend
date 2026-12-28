@@ -41,6 +41,10 @@ export function LoginForm() {
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [forgotNotice, setForgotNotice] = React.useState(false);
 
+  const isDemoModeEnabled =
+    process.env.NODE_ENV !== "production" ||
+    process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
   const defaultPreset = DEMO_ACCOUNTS.MEMBER;
 
   const {
@@ -52,8 +56,8 @@ export function LoginForm() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
     defaultValues: {
-      email: defaultPreset.email,
-      password: defaultPreset.password,
+      email: isDemoModeEnabled ? defaultPreset.email : "",
+      password: isDemoModeEnabled ? defaultPreset.password : "",
       rememberMe: false,
       role: defaultPreset.role,
     },
@@ -76,23 +80,24 @@ export function LoginForm() {
       router.push(getDashboardRouteForRole(authenticated.role));
     } catch (error) {
       setAuthError(
-        error instanceof Error ? error.message : "Unable to complete demo login."
+        error instanceof Error ? error.message : "Invalid email or password."
       );
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Demo Role Selector */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-foreground">
-            Demo Role Selector
-          </span>
-          <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-            Frontend Demo Only
-          </span>
-        </div>
+      {/* Demo Role Selector (Development / Demo Mode only) */}
+      {isDemoModeEnabled ? (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-foreground">
+              Quick Fill (Seeded Dev Accounts)
+            </span>
+            <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+              Dev Quick-Fill
+            </span>
+          </div>
 
         <div
           className="grid grid-cols-2 gap-2"
@@ -139,10 +144,10 @@ export function LoginForm() {
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           {DEMO_ACCOUNTS[selectedRole].description} Selecting a role populates
-          demo credentials for inspecting that portal; real auth will be
-          enforced by the Express backend.
+          seeded credentials; authentication is enforced by the Express backend.
         </p>
       </div>
+      ) : null}
 
       {authError ? (
         <div
@@ -234,10 +239,10 @@ export function LoginForm() {
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Signing in (Demo)...</span>
+              <span>Signing in...</span>
             </>
           ) : (
-            <span>Continue as {DEMO_ACCOUNTS[selectedRole].label}</span>
+            <span>Sign in</span>
           )}
         </Button>
       </form>

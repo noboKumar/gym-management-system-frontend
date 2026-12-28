@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { UserPlus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2, UserPlus, X } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useLanguage } from "@/components/providers/language-provider";
@@ -11,6 +12,7 @@ import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { SearchInput } from "@/components/shared/search-input";
 import { StatusBadge } from "@/components/shared/status-badge";
+import type { StatusVariant } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,14 +22,21 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { membersApi, type MemberDto } from "@/features/members/members.api";
+import {
+  memberKeys,
+  useApproveMemberMutation,
+  useMembershipPlansQuery,
+  useMembersQuery,
+  useRejectMemberMutation,
+} from "@/features/members/members.queries";
+import { paymentsApi } from "@/features/payments/payments.api";
 import {
   formatBDT,
   formatDate,
   isValidBDPhone,
   normalizeBDPhone,
 } from "@/lib/utils";
-import { MOCK_BD_MEMBERS, type BDMemberRecord } from "@/mocks/bd-members";
-import { ALL_LOCAL_PACKAGES } from "@/mocks/membership-plans";
 
 const registerMemberSchema = z.object({
   name: z.string().trim().min(2, "Member name is required."),
@@ -55,17 +64,46 @@ const registerMemberSchema = z.object({
 
 type RegisterMemberValues = z.infer<typeof registerMemberSchema>;
 
+function mapStatus(s: string | undefined): StatusVariant {
+  const lower = (s ?? "pending").toLowerCase();
+  if (lower === "active" || lower === "approved") return "active";
+  if (lower === "expired" || lower === "rejected") return "expired";
+  if (lower === "frozen") return "frozen";
+  return "pending";
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "IH";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export default function AdminMembersPage() {
   const { locale } = useLanguage();
-  const [members, setMembers] = React.useState<BDMemberRecord[]>(MOCK_BD_MEMBERS);
+  const queryClient = useQueryClient();
   const [search, setSearch] = React.useState("");
   const [showForm, setShowForm] = React.useState(false);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+
+  const { data: membersRes, isLoading } = useMembersQuery({
+    page: 1,
+    limit: 50,
+    search: search.trim() || undefined,
+  });
+  const { data: plans } = useMembershipPlansQuery();
+  const approveMutation = useApproveMemberMutation();
+  const rejectMutation = useRejectMemberMutation();
+
+  const members = membersRes?.data ?? [];
 
   const {
     register,
     handleSubmit,
     control,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<RegisterMemberValues>({
     resolver: zodResolver(registerMemberSchema),
@@ -77,155 +115,158 @@ export default function AdminMembersPage() {
       age: 25,
       emergencyContact: "",
       address: "",
-      packageId: "pkg_monthly",
+      packageId: "",
       discount: 0,
-      paidNow: 1500,
+      paidNow: 0,
     },
   });
+
+  React.useEffect(() => {
+    if (plans && plans.length > 0) {
+      setValue("packageId", plans[0].id);
+    }
+  }, [plans, setValue]);
 
   const selectedPackageId = useWatch({ control, name: "packageId" });
   const discount = useWatch({ control, name: "discount" }) || 0;
   const paidNow = useWatch({ control, name: "paidNow" }) || 0;
 
   const selectedPackage =
-    ALL_LOCAL_PACKAGES.find((p) => p.id === selectedPackageId) ??
-    ALL_LOCAL_PACKAGES[2];
+    (plans ?? []).find((p) => p.id === selectedPackageId) ?? plans?.[0];
 
-  const netPayable = Math.max(
-    0,
-    selectedPackage.price + selectedPackage.admissionFee - discount
-  );
+  const packagePrice = Number(selectedPackage?.priceBdt ?? 0);
+  const admissionFee = Number(selectedPackage?.registrationFeeBdt ?? 0);
+  const netPayable = Math.max(0, packagePrice + admissionFee - discount);
   const computedDue = Math.max(0, netPayable - paidNow);
 
-  const onSubmit = (values: RegisterMemberValues) => {
-    const nextNumber = 130 + members.length;
-    const memberId = `MEM-000${nextNumber}`;
-    const normalizedPhone = normalizeBDPhone(values.phone);
-    const initials = values.name
-      .split(" ")
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
+  const onSubmit = async (values: RegisterMemberValues) => {
+    setSubmitError(null);
+    setIsSubmitting(true);
+    try {
+      const created = await membersApi.create({
+        fullName: values.name,
+        phone: normalizeBDPhone(values.phone),
+        email: values.email || undefined,
+        gender: values.gender,
+        address: values.address,
+        emergencyContactPhone: normalizeBDPhone(values.emergencyContact),
+        autoApprove: true,
+      });
 
-    const paymentStatus =
-      paidNow === 0
-        ? "unpaid"
-        : computedDue > 0
-          ? "partially_paid"
-          : "paid";
+      if (values.packageId) {
+        const membership = await membersApi.createMembership({
+          memberId: created.id,
+          planId: values.packageId,
+          discountBdt: values.discount,
+          includeRegistrationFee: true,
+        });
 
-    const membershipStatus = paidNow > 0 ? "active" : "pending";
+        if (values.paidNow > 0) {
+          await paymentsApi.create({
+            memberId: created.id,
+            membershipId: membership.id,
+            purpose: "MEMBERSHIP",
+            method: "CASH",
+            amountBdt: values.paidNow,
+            verifyImmediately: true,
+          });
+        }
+      }
 
-    const newRecord: BDMemberRecord = {
-      id: `m_${nextNumber}`,
-      memberId,
-      name: values.name,
-      phone: normalizedPhone,
-      email: values.email || undefined,
-      gender: values.gender,
-      age: values.age,
-      emergencyContact: normalizeBDPhone(values.emergencyContact),
-      address: values.address,
-      photoInitials: initials || "IH",
-      joiningDate: "2026-12-28",
-      packageName: selectedPackage.name,
-      packagePrice: selectedPackage.price,
-      admissionFee: selectedPackage.admissionFee,
-      discount,
-      paidAmount: paidNow,
-      dueAmount: computedDue,
-      validUntil: "2027-01-28",
-      graceDaysRemaining: 0,
-      lastAttendance: "Never",
-      approvalStatus: paidNow > 0 ? "approved" : "pending",
-      membershipStatus,
-      paymentStatus,
-      remainingPtSessions: 0,
-      qrCodeValue: `ihf_qr_mem000${nextNumber}_walkin`,
-      qrToken: `ihf_qr_mem000${nextNumber}_walkin`,
-      cardStatus: "not_generated",
-    };
-
-    setMembers((prev) => [newRecord, ...prev]);
-    setShowForm(false);
-    reset();
+      await queryClient.invalidateQueries({ queryKey: memberKeys.all });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({ queryKey: ["payments"] });
+      setShowForm(false);
+      reset();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to register member."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const filteredMembers = React.useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.phone.includes(q) ||
-        m.memberId.toLowerCase().includes(q)
-    );
-  }, [members, search]);
-
-  const columns: DataTableColumn<BDMemberRecord>[] = [
+  const columns: DataTableColumn<MemberDto>[] = [
     {
       id: "member",
       header: locale === "bn" ? "সদস্য" : "Member",
       cell: (row) => (
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-            {row.photoInitials}
+            {getInitials(row.fullName)}
           </span>
           <div>
-            <p className="text-xs font-semibold text-foreground">{row.name}</p>
+            <p className="text-xs font-semibold text-foreground">{row.fullName}</p>
             <p className="font-mono text-[11px] text-muted-foreground">
-              {row.memberId} · {row.phone}
+              {row.memberCode} · {row.phone}
             </p>
           </div>
         </div>
       ),
     },
     {
-      id: "package",
-      header: locale === "bn" ? "প্যাকেজ ও মেয়াদ" : "Package & Validity",
+      id: "joined",
+      header: locale === "bn" ? "যোগদানের তারিখ" : "Joined",
       cell: (row) => (
         <div>
-          <p className="text-xs font-medium text-foreground">{row.packageName}</p>
+          <p className="text-xs font-medium text-foreground">
+            {formatDate(row.createdAt, locale)}
+          </p>
           <p className="text-[11px] text-muted-foreground">
-            Valid until {formatDate(row.validUntil, locale)}
+            {row.email ?? row.address ?? "—"}
           </p>
         </div>
       ),
     },
     {
-      id: "balance",
-      header: locale === "bn" ? "জমা / বকেয়া" : "Paid / Due",
+      id: "approval",
+      header: locale === "bn" ? "অনুমোদন" : "Approval",
       cell: (row) => (
-        <div className="text-xs tabular-nums">
-          <p className="text-foreground">
-            Paid: {formatBDT(row.paidAmount, locale)}
-          </p>
-          <p
-            className={
-              row.dueAmount > 0
-                ? "font-semibold text-destructive"
-                : "text-muted-foreground"
-            }
-          >
-            Due: {formatBDT(row.dueAmount, locale)}
-          </p>
-        </div>
+        <StatusBadge status={mapStatus(row.approvalStatus)} locale={locale} />
       ),
     },
     {
       id: "membershipStatus",
-      header: locale === "bn" ? "সদস্যপদ" : "Membership",
+      header: locale === "bn" ? "সদস্যপদ" : "Status",
       cell: (row) => (
-        <StatusBadge status={row.membershipStatus} locale={locale} />
+        <StatusBadge status={mapStatus(row.status)} locale={locale} />
       ),
     },
     {
-      id: "paymentStatus",
-      header: locale === "bn" ? "পেমেন্ট" : "Payment",
+      id: "actions",
+      header: locale === "bn" ? "অ্যাকশন" : "Actions",
       headerClassName: "text-right",
       cellClassName: "text-right",
-      cell: (row) => <StatusBadge status={row.paymentStatus} locale={locale} />,
+      cell: (row) =>
+        row.approvalStatus === "PENDING" ? (
+          <div className="inline-flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={approveMutation.isPending}
+              onClick={() => approveMutation.mutate(row.id)}
+              className="h-7 gap-1 px-2 text-[11px]"
+            >
+              <Check className="h-3 w-3 text-emerald-500" />
+              Approve
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={rejectMutation.isPending}
+              onClick={() => rejectMutation.mutate(row.id)}
+              className="h-7 gap-1 px-2 text-[11px]"
+            >
+              <X className="h-3 w-3 text-destructive" />
+              Reject
+            </Button>
+          </div>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">—</span>
+        ),
     },
   ];
 
@@ -257,12 +298,17 @@ export default function AdminMembersPage() {
       {showForm ? (
         <Card>
           <CardHeader>
-            <CardTitle>Quick Walk-In Member Registration (Demo)</CardTitle>
+            <CardTitle>Quick Walk-In Member Registration</CardTitle>
             <CardDescription>
               Mobile number is the primary identifier. Email is optional.
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {submitError ? (
+              <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+                {submitError}
+              </div>
+            ) : null}
             <form
               onSubmit={handleSubmit(onSubmit)}
               noValidate
@@ -358,9 +404,9 @@ export default function AdminMembersPage() {
                   className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
                   {...register("packageId")}
                 >
-                  {ALL_LOCAL_PACKAGES.map((pkg) => (
+                  {(plans ?? []).map((pkg) => (
                     <option key={pkg.id} value={pkg.id}>
-                      {pkg.name} ({formatBDT(pkg.price)} + Adm {formatBDT(pkg.admissionFee)})
+                      {pkg.name} ({formatBDT(Number(pkg.priceBdt))} + Adm {formatBDT(Number(pkg.registrationFeeBdt))})
                     </option>
                   ))}
                 </select>
@@ -392,7 +438,16 @@ export default function AdminMembersPage() {
               </FormField>
 
               <div className="flex items-end sm:col-span-2 lg:col-span-3">
-                <Button type="submit">Save &amp; Generate Member ID</Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save & Generate Member ID"
+                  )}
+                </Button>
               </div>
             </form>
           </CardContent>
@@ -402,7 +457,7 @@ export default function AdminMembersPage() {
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Member Directory ({filteredMembers.length})</CardTitle>
+            <CardTitle>Member Directory ({members.length})</CardTitle>
             <CardDescription>
               Search by mobile number (017...), Member ID (MEM-...), or name.
             </CardDescription>
@@ -415,13 +470,20 @@ export default function AdminMembersPage() {
           />
         </CardHeader>
         <CardContent>
-          <DataTable
-            data={filteredMembers}
-            columns={columns}
-            keyExtractor={(row) => row.id}
-            emptyTitle="No matching members"
-            emptyDescription="Try searching by another mobile number or Member ID."
-          />
+          {isLoading ? (
+            <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+              <span>Loading members...</span>
+            </div>
+          ) : (
+            <DataTable
+              data={members}
+              columns={columns}
+              keyExtractor={(row) => row.id}
+              emptyTitle="No matching members"
+              emptyDescription="Try searching by another mobile number or Member ID."
+            />
+          )}
         </CardContent>
       </Card>
     </div>

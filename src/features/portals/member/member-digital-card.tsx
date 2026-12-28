@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Download,
@@ -16,40 +17,41 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { CardPrintLayout } from "@/features/membership-cards/components/CardPrintLayout";
 import { MembershipCard } from "@/features/membership-cards/components/MembershipCard";
-import {
-  getDefaultGymBranding,
-  mapMemberToCardData,
-} from "@/features/membership-cards/services/card-service";
+import { memberCardService } from "@/features/membership-cards/services/card-service";
 import { downloadMembershipCardPng } from "@/features/membership-cards/utils/download-card";
+import { useCreatePaymentMutation } from "@/features/payments/payments.queries";
 import { cn, formatBDT } from "@/lib/utils";
-import { MOCK_BD_MEMBERS } from "@/mocks/bd-members";
 import type { MemberPortalOverview } from "@/mocks/members";
 
 type OnlineMethod = "bKash" | "Nagad" | "Card";
 
 export function MemberDigitalCardAndPay({
   member,
+  membershipId,
 }: {
   member: MemberPortalOverview;
+  membershipId?: string;
 }) {
   const cardRef = React.useRef<HTMLDivElement | null>(null);
   const [selectedGateway, setSelectedGateway] =
     React.useState<OnlineMethod>("bKash");
+  const [transactionRef, setTransactionRef] = React.useState("");
   const [gatewayNotice, setGatewayNotice] = React.useState<string | null>(null);
   const [bookedClass, setBookedClass] = React.useState<string | null>(null);
   const [isDownloading, setIsDownloading] = React.useState(false);
 
-  const memberCard = React.useMemo(() => {
-    const branding = getDefaultGymBranding();
-    const record =
-      MOCK_BD_MEMBERS.find((m) => m.memberId === member.memberId) ??
-      MOCK_BD_MEMBERS[0];
-    return mapMemberToCardData(record, branding);
-  }, [member.memberId]);
+  const { data: memberCard, isLoading: cardLoading } = useQuery({
+    queryKey: ["membership-cards", "me"],
+    queryFn: ({ signal }) => memberCardService.getMyCard(signal),
+  });
+
+  const paymentMutation = useCreatePaymentMutation();
 
   const handleDownloadCard = async () => {
+    if (!memberCard) return;
     setIsDownloading(true);
     try {
       const svgEl = cardRef.current?.querySelector("svg") ?? null;
@@ -59,15 +61,38 @@ export function MemberDigitalCardAndPay({
     }
   };
 
-  const handlePreparePayment = () => {
-    setGatewayNotice(
-      `Demo UI only: ${selectedGateway} checkout for ${formatBDT(member.outstandingBalance)} will connect to the Express backend payment gateway later.`
-    );
+  const handlePreparePayment = async () => {
+    if (member.outstandingBalance <= 0) {
+      setGatewayNotice("You have no outstanding dues.");
+      return;
+    }
+    const methodMap: Record<OnlineMethod, "BKASH" | "NAGAD" | "CARD"> = {
+      bKash: "BKASH",
+      Nagad: "NAGAD",
+      Card: "CARD",
+    };
+    try {
+      await paymentMutation.mutateAsync({
+        membershipId,
+        purpose: "MEMBERSHIP",
+        method: methodMap[selectedGateway],
+        amountBdt: member.outstandingBalance,
+        transactionRef: transactionRef.trim() || undefined,
+      });
+      setTransactionRef("");
+      setGatewayNotice(
+        `Submitted ${selectedGateway} payment record for ${formatBDT(member.outstandingBalance)}. Front desk will verify your TrxID shortly.`
+      );
+    } catch (err) {
+      setGatewayNotice(
+        err instanceof Error ? err.message : "Failed to submit payment record."
+      );
+    }
   };
 
   const handleRequestRenewal = () => {
     setGatewayNotice(
-      "Demo renewal request noted. Reception will confirm your next package at the front desk."
+      "Renewal request noted. Please visit reception or submit a payment reference to renew."
     );
   };
 
@@ -88,7 +113,17 @@ export function MemberDigitalCardAndPay({
                 ref={cardRef}
                 className="flex w-full justify-center rounded-lg bg-zinc-200/70 py-5 dark:bg-zinc-900"
               >
-                <MembershipCard card={memberCard} variant="preview" />
+                {cardLoading ? (
+                  <p className="py-12 text-xs text-muted-foreground">
+                    Loading digital card...
+                  </p>
+                ) : memberCard ? (
+                  <MembershipCard card={memberCard} variant="preview" />
+                ) : (
+                  <p className="py-12 text-xs text-muted-foreground">
+                    Digital card not issued yet.
+                  </p>
+                )}
               </div>
 
               <div className="flex w-full flex-wrap justify-center gap-2">
@@ -171,16 +206,26 @@ export function MemberDigitalCardAndPay({
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedGateway !== "Card" && member.outstandingBalance > 0 ? (
+                  <Input
+                    value={transactionRef}
+                    onChange={(e) => setTransactionRef(e.target.value)}
+                    placeholder={`${selectedGateway} TrxID (e.g., BKH9A72K1)`}
+                    className="h-9 max-w-[220px] font-mono text-xs"
+                  />
+                ) : null}
                 <Button
                   type="button"
                   size="sm"
+                  disabled={paymentMutation.isPending || member.outstandingBalance <= 0}
                   onClick={handlePreparePayment}
                   className="gap-1.5"
                 >
                   <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                  Pay {formatBDT(member.outstandingBalance)} via{" "}
-                  {selectedGateway} (Demo)
+                  {paymentMutation.isPending
+                    ? "Submitting..."
+                    : `Submit ${selectedGateway} Payment`}
                 </Button>
                 <Button
                   type="button"
@@ -225,7 +270,7 @@ export function MemberDigitalCardAndPay({
         </section>
       </div>
 
-      <CardPrintLayout cards={[memberCard]} />
+      {memberCard ? <CardPrintLayout cards={[memberCard]} /> : null}
     </>
   );
 }

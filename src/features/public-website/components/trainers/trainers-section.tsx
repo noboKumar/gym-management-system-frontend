@@ -1,7 +1,14 @@
+"use client";
+
 import Image from "next/image";
-import { MOCK_TRAINERS } from "@/mocks/trainers";
+import { usePublicTrainersQuery } from "@/features/public-website/services/public-api";
+
+const FALLBACK_TRAINER_IMAGE =
+  "https://images.unsplash.com/photo-1567013127542-490d757e51fc?auto=format&fit=crop&w=900&q=80";
 
 export function TrainersSection() {
+  const { data: trainers, isLoading, isError } = usePublicTrainersQuery();
+
   return (
     <section
       id="trainers"
@@ -22,51 +29,65 @@ export function TrainersSection() {
           </p>
         </div>
 
-        <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
-          {MOCK_TRAINERS.map((trainer) => (
-            <article key={trainer.id} className="group space-y-4">
-              <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-zinc-900">
-                <Image
-                  src={trainer.imageUrl}
-                  alt={trainer.name}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
-                />
-                <div
-                  className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-transparent to-transparent"
-                  aria-hidden="true"
-                />
-                <span className="absolute right-4 top-4 rounded-md border border-zinc-700/80 bg-zinc-950/80 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-200">
-                  {trainer.experience}
-                </span>
-                <div className="absolute inset-x-0 bottom-0 p-5">
-                  <p className="text-[11px] font-semibold tracking-[0.16em] text-orange-400 uppercase">
-                    {trainer.specialty}
-                  </p>
-                  <h3 className="mt-1 font-heading text-2xl font-bold tracking-wide text-white uppercase">
-                    {trainer.name}
-                  </h3>
+        {isLoading ? (
+          <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="aspect-[3/4] animate-pulse rounded-xl bg-zinc-900"
+              />
+            ))}
+          </div>
+        ) : isError ? (
+          <div className="mt-14 rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-sm text-zinc-400">
+            Unable to load coaching staff right now.
+          </div>
+        ) : (
+          <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
+            {(trainers ?? []).map((trainer) => (
+              <article key={trainer.id} className="group space-y-4">
+                <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-zinc-900">
+                  <Image
+                    src={trainer.photoUrl || FALLBACK_TRAINER_IMAGE}
+                    alt={trainer.fullName}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                  <div
+                    className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-transparent to-transparent"
+                    aria-hidden="true"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-5">
+                    <p className="text-[11px] font-semibold tracking-[0.16em] text-orange-400 uppercase">
+                      {trainer.specializations[0] ?? "Strength & Conditioning"}
+                    </p>
+                    <h3 className="mt-1 font-heading text-2xl font-bold tracking-wide text-white uppercase">
+                      {trainer.fullName}
+                    </h3>
+                  </div>
                 </div>
-              </div>
 
-              <p className="text-sm leading-relaxed text-zinc-400">
-                {trainer.bio}
-              </p>
+                {trainer.bio ? (
+                  <p className="text-sm leading-relaxed text-zinc-400">
+                    {trainer.bio}
+                  </p>
+                ) : null}
 
-              <div className="flex flex-wrap gap-2">
-                {trainer.certifications.map((cert) => (
-                  <span
-                    key={cert}
-                    className="rounded-md border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300"
-                  >
-                    {cert}
-                  </span>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
+                <div className="flex flex-wrap gap-2">
+                  {trainer.specializations.map((spec) => (
+                    <span
+                      key={spec}
+                      className="rounded-md border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300"
+                    >
+                      {spec}
+                    </span>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

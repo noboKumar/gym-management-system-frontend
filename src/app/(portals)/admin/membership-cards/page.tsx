@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Printer } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, Printer } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageHeader } from "@/components/shared/page-header";
 import { SearchInput } from "@/components/shared/search-input";
@@ -29,19 +30,29 @@ import {
 import { MemberCardTable } from "@/features/membership-cards/components/MemberCardTable";
 import { MembershipCard } from "@/features/membership-cards/components/MembershipCard";
 import { MembershipCardPreview } from "@/features/membership-cards/components/MembershipCardPreview";
-import {
-  createOpaqueQrToken,
-  getDefaultGymBranding,
-  mapMemberToCardData,
-} from "@/features/membership-cards/services/card-service";
+import { memberCardService } from "@/features/membership-cards/services/card-service";
 import { downloadMembershipCardPng } from "@/features/membership-cards/utils/download-card";
-import { MOCK_BD_MEMBERS } from "@/mocks/bd-members";
 import type { MemberCardData } from "@/types/membership-card";
 
 export default function AdminMembershipCardsPage() {
-  const [cards, setCards] = React.useState<MemberCardData[]>(() => {
-    const branding = getDefaultGymBranding();
-    return MOCK_BD_MEMBERS.map((m) => mapMemberToCardData(m, branding));
+  const queryClient = useQueryClient();
+  const { data: cards = [], isLoading } = useQuery({
+    queryKey: ["membership-cards"],
+    queryFn: ({ signal }) => memberCardService.listCards(signal),
+  });
+
+  const generateMutation = useMutation({
+    mutationFn: (memberIds: string[]) => memberCardService.generateCards(memberIds),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["membership-cards"] });
+    },
+  });
+
+  const rotateMutation = useMutation({
+    mutationFn: (memberId: string) => memberCardService.rotateCard(memberId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["membership-cards"] });
+    },
   });
 
   const [search, setSearch] = React.useState("");
@@ -143,36 +154,17 @@ export default function AdminMembershipCardsPage() {
     );
   };
 
-  const handleGenerateSelected = () => {
-    setCards((prev) =>
-      prev.map((c) =>
-        selectedIds.has(c.id) && c.approvalStatus === "approved"
-          ? {
-              ...c,
-              cardStatus: "generated",
-              cardGeneratedAt: c.cardGeneratedAt ?? "2026-12-28",
-            }
-          : c
-      )
-    );
+  const handleGenerateSelected = async () => {
+    if (selectedCards.length === 0) return;
+    await generateMutation.mutateAsync(selectedCards.map((c) => c.id));
     setStatusNotice(
-      `Generated / verified ID cards for ${selectedCards.length} approved member(s). Existing QR tokens preserved.`
+      `Generated / verified ID cards for ${selectedCards.length} approved member(s).`
     );
   };
 
-  const handleRegenerateQr = (memberId: string) => {
-    const newToken = createOpaqueQrToken(memberId);
-    setCards((prev) =>
-      prev.map((c) =>
-        c.memberId === memberId
-          ? { ...c, qrToken: newToken, cardGeneratedAt: "2026-12-28" }
-          : c
-      )
-    );
-    setPreviewCard((prev) =>
-      prev && prev.memberId === memberId ? { ...prev, qrToken: newToken } : prev
-    );
-    setStatusNotice(`Regenerated opaque QR token for ${memberId} (Demo).`);
+  const handleRegenerateQr = async (memberId: string) => {
+    await rotateMutation.mutateAsync(memberId);
+    setStatusNotice(`Rotated QR token for ${memberId}.`);
   };
 
   const triggerPrintFor = (list: MemberCardData[]) => {

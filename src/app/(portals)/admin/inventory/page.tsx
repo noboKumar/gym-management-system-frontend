@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Package, ShoppingBag } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Loader2, Package, ShoppingBag } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { FormField } from "@/components/shared/form-field";
@@ -16,65 +17,90 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatBDT, formatDate } from "@/lib/utils";
 import {
-  MOCK_SUPPLEMENT_PRODUCTS,
-  MOCK_SUPPLEMENT_SALES,
-  type SupplementProduct,
-  type SupplementSale,
-} from "@/mocks/bd-inventory";
-import type { BDMethod } from "@/types";
+  operationsApi,
+  type SupplementProductDto,
+} from "@/features/operations/operations.api";
+import { useSupplementsQuery } from "@/features/operations/operations.queries";
+import { formatBDT } from "@/lib/utils";
 
 export default function AdminInventoryPage() {
   const { locale } = useLanguage();
-  const [products, setProducts] = React.useState<SupplementProduct[]>(
-    MOCK_SUPPLEMENT_PRODUCTS
-  );
-  const [sales, setSales] = React.useState<SupplementSale[]>(
-    MOCK_SUPPLEMENT_SALES
-  );
-  const [selectedProductId, setSelectedProductId] = React.useState(
-    MOCK_SUPPLEMENT_PRODUCTS[0]?.id ?? "sup_01"
-  );
+  const queryClient = useQueryClient();
+  const { data: products = [], isLoading } = useSupplementsQuery();
+
+  const [selectedProductId, setSelectedProductId] = React.useState("");
   const [qty, setQty] = React.useState(1);
-  const [method, setMethod] = React.useState<BDMethod>("Cash");
-  const [buyerPhone, setBuyerPhone] = React.useState("");
+  const [method, setMethod] = React.useState<"CASH" | "BKASH" | "NAGAD" | "CARD">("CASH");
+  const [notes, setNotes] = React.useState("");
+  const [feedback, setFeedback] = React.useState<string | null>(null);
 
-  const handleRecordSale = (event: React.FormEvent) => {
+  React.useEffect(() => {
+    if (products.length > 0 && !selectedProductId) {
+      setSelectedProductId(products[0].id);
+    }
+  }, [products, selectedProductId]);
+
+  const saleMutation = useMutation({
+    mutationFn: ({
+      id,
+      quantity,
+      paymentMethod,
+      saleNotes,
+    }: {
+      id: string;
+      quantity: number;
+      paymentMethod: string;
+      saleNotes?: string;
+    }) =>
+      operationsApi.recordSupplementMovement(id, {
+        type: "SALE",
+        quantity,
+        paymentMethod,
+        notes: saleNotes,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["supplements"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const handleRecordSale = async (event: React.FormEvent) => {
     event.preventDefault();
+    setFeedback(null);
     const product = products.find((p) => p.id === selectedProductId);
-    if (!product || qty <= 0 || product.stockQty < qty) return;
+    if (!product || qty <= 0 || product.stockQty < qty) {
+      setFeedback("Insufficient stock or invalid quantity.");
+      return;
+    }
 
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === product.id ? { ...p, stockQty: p.stockQty - qty } : p
-      )
-    );
-
-    setSales((prev) => [
-      {
-        id: `sale_${prev.length + 10}`,
-        productName: product.name,
+    try {
+      await saleMutation.mutateAsync({
+        id: product.id,
         quantity: qty,
-        totalAmount: product.sellingPrice * qty,
         paymentMethod: method,
-        soldAt: "2026-12-28",
-        buyerPhone: buyerPhone.trim() || undefined,
-      },
-      ...prev,
-    ]);
-    setQty(1);
-    setBuyerPhone("");
+        saleNotes: notes.trim() || undefined,
+      });
+      setQty(1);
+      setNotes("");
+      setFeedback(`Recorded sale of ${qty} × ${product.name}.`);
+    } catch (err) {
+      setFeedback(
+        err instanceof Error ? err.message : "Failed to record supplement sale."
+      );
+    }
   };
 
-  const productColumns: DataTableColumn<SupplementProduct>[] = [
+  const productColumns: DataTableColumn<SupplementProductDto>[] = [
     {
       id: "product",
       header: "Product",
       cell: (row) => (
         <div>
           <p className="text-xs font-semibold text-foreground">{row.name}</p>
-          <p className="text-[11px] text-muted-foreground">{row.category}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {row.category} · {row.sku}
+          </p>
         </div>
       ),
     },
@@ -83,9 +109,9 @@ export default function AdminInventoryPage() {
       header: "Cost / Sell",
       cell: (row) => (
         <span className="text-xs tabular-nums text-muted-foreground">
-          {formatBDT(row.purchaseCost, locale)} /{" "}
+          {formatBDT(Number(row.costPriceBdt), locale)} /{" "}
           <strong className="text-foreground">
-            {formatBDT(row.sellingPrice, locale)}
+            {formatBDT(Number(row.unitPriceBdt), locale)}
           </strong>
         </span>
       ),
@@ -117,9 +143,9 @@ export default function AdminInventoryPage() {
         title={
           locale === "bn"
             ? "সাপ্লিমেন্ট শপ ও স্টক (ঐচ্ছিক)"
-            : "Supplement Shop & Inventory (Optional Module)"
+            : "Supplement Shop & Inventory"
         }
-        description="Optional counter sales for protein, creatine, energy drinks, bars, shakers, and lifting gear."
+        description="Counter sales for protein, creatine, energy drinks, bars, shakers, and lifting gear."
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -127,10 +153,15 @@ export default function AdminInventoryPage() {
           <CardHeader>
             <CardTitle>Manual Counter Sale</CardTitle>
             <CardDescription>
-              Deducts stock locally and logs payment method (demo).
+              Deducts stock in PostgreSQL and records payment method.
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {feedback ? (
+              <div className="mb-4 rounded-md border border-border bg-muted/60 p-3 text-xs text-foreground">
+                {feedback}
+              </div>
+            ) : null}
             <form onSubmit={handleRecordSale} className="space-y-4">
               <FormField id="sale-prod" label="Product" required>
                 <select
@@ -141,7 +172,7 @@ export default function AdminInventoryPage() {
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} — {formatBDT(p.sellingPrice)} ({p.stockQty} in stock)
+                      {p.name} — {formatBDT(Number(p.unitPriceBdt))} ({p.stockQty} in stock)
                     </option>
                   ))}
                 </select>
@@ -162,29 +193,35 @@ export default function AdminInventoryPage() {
                   <select
                     id="sale-method"
                     value={method}
-                    onChange={(e) => setMethod(e.target.value as BDMethod)}
+                    onChange={(e) =>
+                      setMethod(e.target.value as "CASH" | "BKASH" | "NAGAD" | "CARD")
+                    }
                     className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
                   >
-                    <option value="Cash">Cash</option>
-                    <option value="bKash">bKash</option>
-                    <option value="Nagad">Nagad</option>
-                    <option value="Card">Card</option>
+                    <option value="CASH">Cash</option>
+                    <option value="BKASH">bKash</option>
+                    <option value="NAGAD">Nagad</option>
+                    <option value="CARD">Card</option>
                   </select>
                 </FormField>
               </div>
 
-              <FormField id="sale-phone" label="Buyer Mobile (Optional)">
+              <FormField id="sale-notes" label="Notes / Buyer Mobile (Optional)">
                 <Input
-                  id="sale-phone"
+                  id="sale-notes"
                   placeholder="01712345678"
-                  value={buyerPhone}
-                  onChange={(e) => setBuyerPhone(e.target.value)}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
                 />
               </FormField>
 
-              <Button type="submit" className="w-full gap-1.5">
+              <Button
+                type="submit"
+                disabled={saleMutation.isPending || products.length === 0}
+                className="w-full gap-1.5"
+              >
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-                Record Supplement Sale
+                {saleMutation.isPending ? "Recording..." : "Record Supplement Sale"}
               </Button>
             </form>
           </CardContent>
@@ -197,37 +234,21 @@ export default function AdminInventoryPage() {
               Products at or below threshold are highlighted for restock.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            <DataTable
-              data={products}
-              columns={productColumns}
-              keyExtractor={(row) => row.id}
-            />
-
-            <div className="space-y-2 border-t border-border pt-4">
-              <h3 className="text-xs font-semibold text-foreground uppercase">
-                Recent Counter Sales
-              </h3>
-              {sales.map((sale) => (
-                <div
-                  key={sale.id}
-                  className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs"
-                >
-                  <div>
-                    <p className="font-medium text-foreground">
-                      {sale.productName} × {sale.quantity}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {sale.paymentMethod} · {formatDate(sale.soldAt, locale)}
-                      {sale.buyerPhone ? ` · ${sale.buyerPhone}` : ""}
-                    </p>
-                  </div>
-                  <span className="font-semibold tabular-nums text-foreground">
-                    {formatBDT(sale.totalAmount, locale)}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                <span>Loading supplement inventory...</span>
+              </div>
+            ) : (
+              <DataTable
+                data={products}
+                columns={productColumns}
+                keyExtractor={(row) => row.id}
+                emptyTitle="No products found"
+                emptyDescription="Add supplement products in the backend or seed database."
+              />
+            )}
           </CardContent>
         </Card>
       </div>

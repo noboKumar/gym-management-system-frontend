@@ -1,5 +1,6 @@
 export const APP_CONFIG = {
-  apiUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000",
+  apiUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1",
+  tenantSlug: process.env.NEXT_PUBLIC_TENANT_SLUG ?? "iron-house-fitness",
   defaultCurrency: "BDT",
   defaultLocale: "en-BD",
   pagination: {

@@ -2,6 +2,7 @@ import * as React from "react";
 import type { UserRole } from "@/types/auth";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardSidebar } from "./dashboard-sidebar";
+import { PortalAuthGuard } from "./portal-auth-guard";
 
 interface DashboardShellProps {
   role: UserRole;
@@ -37,9 +38,11 @@ export function DashboardShell({
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto w-full max-w-[1400px]">
-            <React.Suspense fallback={<div className="py-8 text-xs text-muted-foreground">Loading...</div>}>
-              {children}
-            </React.Suspense>
+            <PortalAuthGuard requiredRole={role}>
+              <React.Suspense fallback={<div className="py-8 text-xs text-muted-foreground">Loading...</div>}>
+                {children}
+              </React.Suspense>
+            </PortalAuthGuard>
           </div>
         </main>
       </div>

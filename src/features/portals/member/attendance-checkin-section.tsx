@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock, LogIn, LogOut, ShieldAlert } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
@@ -13,67 +14,100 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { LiveVisitTimer } from "@/features/attendance/components/LiveVisitTimer";
-import { useAuth } from "@/features/auth/hooks/use-auth";
-import { useAttendanceStore, type ScanResult } from "@/hooks/use-attendance-store";
+import {
+  operationsApi,
+  type AttendanceSessionDto,
+} from "@/features/operations/operations.api";
+import {
+  useMemberDashboardQuery,
+  useSelfCheckInMutation,
+  useSelfCheckOutMutation,
+} from "@/features/operations/operations.queries";
 import {
   formatDhakaDate,
   formatDhakaTime,
   formatDurationMinutes,
 } from "@/lib/attendance-utils";
-import { MOCK_BD_MEMBERS } from "@/mocks/bd-members";
-import type { AttendanceSession } from "@/types/attendance";
 
 export function AttendanceCheckInSection() {
-  const { getEffectiveUserForRole } = useAuth();
-  const activeUser = getEffectiveUserForRole("MEMBER");
+  const { data: dashboard } = useMemberDashboardQuery();
+  const memberId = dashboard?.member.id;
 
-  const sessions = useAttendanceStore((s) => s.sessions);
-  const processAttendanceAction = useAttendanceStore(
-    (s) => s.processAttendanceAction
-  );
+  const { data: summary, isLoading } = useQuery({
+    queryKey: ["attendance", "member", memberId],
+    queryFn: ({ signal }) =>
+      operationsApi.getMemberAttendanceSummary(memberId!, signal),
+    enabled: Boolean(memberId),
+  });
+
+  const checkInMutation = useSelfCheckInMutation();
+  const checkOutMutation = useSelfCheckOutMutation();
 
   const [confirmOpen, setConfirmOpen] = React.useState(false);
-  const [feedback, setFeedback] = React.useState<ScanResult | null>(null);
+  const [feedback, setFeedback] = React.useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
 
-  // Strictly resolve authenticated member record
-  const memberRecord = React.useMemo(
+  const sessions = React.useMemo(
     () =>
-      MOCK_BD_MEMBERS.find(
-        (m) => m.memberId === activeUser.id || m.id === activeUser.id
-      ) ?? MOCK_BD_MEMBERS[0],
-    [activeUser.id]
-  );
-
-  const memberSessions = React.useMemo(
-    () =>
-      sessions
-        .filter(
-          (s) =>
-            s.memberId === memberRecord.memberId && s.status !== "REJECTED"
-        )
+      (summary?.sessions ?? [])
+        .filter((s) => s.state !== "REJECTED")
         .sort(
           (a, b) =>
             new Date(b.checkInAt).getTime() - new Date(a.checkInAt).getTime()
         ),
-    [sessions, memberRecord.memberId]
+    [summary?.sessions]
   );
 
-  const activeSession = memberSessions.find((s) => s.status === "INSIDE_GYM");
-  const lastCompleted = memberSessions.find(
-    (s) => s.status === "CHECKED_OUT"
-  );
+  const activeSession =
+    sessions.find((s) => s.state === "INSIDE_GYM") ??
+    (dashboard?.activeAttendance
+      ? {
+          id: dashboard.activeAttendance.id,
+          memberId: memberId ?? "",
+          method: "SELF_SERVICE" as const,
+          state: "INSIDE_GYM" as const,
+          checkInAt: dashboard.activeAttendance.checkInAt,
+          checkOutAt: null,
+          durationMinutes: null,
+          notes: null,
+        }
+      : undefined);
+
+  const lastCompleted = sessions.find((s) => s.state === "CHECKED_OUT");
   const isInside = activeSession !== undefined;
 
-  const handleConfirmAction = () => {
-    const result = processAttendanceAction({
-      member: memberRecord,
-      method: "SELF_SERVICE",
-    });
-    setFeedback(result);
-    setConfirmOpen(false);
+  const handleConfirmAction = async () => {
+    setFeedback(null);
+    try {
+      if (isInside) {
+        await checkOutMutation.mutateAsync({});
+        setFeedback({
+          tone: "success",
+          message: "Checked out successfully. Visit duration recorded.",
+        });
+      } else {
+        await checkInMutation.mutateAsync({});
+        setFeedback({
+          tone: "success",
+          message: "Checked in successfully! Enjoy your workout.",
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        tone: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Unable to update attendance status.",
+      });
+    } finally {
+      setConfirmOpen(false);
+    }
   };
 
-  const columns: DataTableColumn<AttendanceSession>[] = [
+  const columns: DataTableColumn<AttendanceSessionDto>[] = [
     {
       id: "date",
       header: "Date",
@@ -97,9 +131,9 @@ export function AttendanceCheckInSection() {
       id: "duration",
       header: "Duration",
       cell: (row) =>
-        row.status === "INSIDE_GYM" ? (
+        row.state === "INSIDE_GYM" ? (
           <LiveVisitTimer checkInAt={row.checkInAt} />
-        ) : row.durationMinutes !== undefined ? (
+        ) : row.durationMinutes !== null && row.durationMinutes !== undefined ? (
           <span className="font-mono text-xs tabular-nums text-foreground">
             {formatDurationMinutes(row.durationMinutes)}
           </span>
@@ -114,14 +148,13 @@ export function AttendanceCheckInSection() {
       cellClassName: "text-right",
       cell: (row) => (
         <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-          {row.checkInMethod.replace("_", " ")}
-          {row.checkOutMethod && row.checkOutMethod !== row.checkInMethod
-            ? ` → ${row.checkOutMethod.replace("_", " ")}`
-            : ""}
+          {row.method.replace(/_/g, " ")}
         </span>
       ),
     },
   ];
+
+  const isMutating = checkInMutation.isPending || checkOutMutation.isPending;
 
   return (
     <section id="attendance" className="space-y-4">
@@ -169,7 +202,6 @@ export function AttendanceCheckInSection() {
             </div>
           ) : null}
 
-          {/* Prominent Self Check-In / Check-Out Action Box */}
           <div className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-background/60 p-5 sm:flex-row sm:items-center">
             <div className="space-y-1">
               {isInside && activeSession ? (
@@ -178,8 +210,7 @@ export function AttendanceCheckInSection() {
                     Checked in at{" "}
                     <strong className="text-foreground">
                       {formatDhakaTime(activeSession.checkInAt)}
-                    </strong>{" "}
-                    ({activeSession.checkInMethod.replace("_", " ")})
+                    </strong>
                   </p>
                   <p className="flex items-center gap-2 text-sm font-medium text-foreground">
                     <Clock className="h-4 w-4 text-emerald-500" />
@@ -198,7 +229,8 @@ export function AttendanceCheckInSection() {
                       ? formatDhakaTime(lastCompleted.checkOutAt)
                       : ""}{" "}
                     (
-                    {lastCompleted.durationMinutes !== undefined
+                    {lastCompleted.durationMinutes !== null &&
+                    lastCompleted.durationMinutes !== undefined
                       ? formatDurationMinutes(lastCompleted.durationMinutes)
                       : "—"}
                     )
@@ -206,7 +238,9 @@ export function AttendanceCheckInSection() {
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  No recent visits recorded yet.
+                  {isLoading
+                    ? "Loading attendance history..."
+                    : "No recent visits recorded yet."}
                 </p>
               )}
             </div>
@@ -214,6 +248,7 @@ export function AttendanceCheckInSection() {
             <Button
               type="button"
               size="lg"
+              disabled={isMutating}
               variant={isInside ? "destructive" : "default"}
               onClick={() => setConfirmOpen(true)}
               className="h-12 gap-2 px-7 text-sm font-semibold"
@@ -233,7 +268,7 @@ export function AttendanceCheckInSection() {
           </div>
 
           <DataTable
-            data={memberSessions}
+            data={sessions}
             columns={columns}
             keyExtractor={(row) => row.id}
             emptyTitle="No attendance history"
@@ -248,8 +283,8 @@ export function AttendanceCheckInSection() {
         title={isInside ? "Confirm Check-Out?" : "Confirm Gym Check-In?"}
         description={
           isInside
-            ? `This will close your active session for ${memberRecord.name} (${memberRecord.memberId}) and record your final visit duration.`
-            : `This will start an active attendance session for ${memberRecord.name} (${memberRecord.memberId}).`
+            ? `This will close your active session for ${dashboard?.member.fullName ?? "your account"} and record your visit duration.`
+            : `This will start an active attendance session for ${dashboard?.member.fullName ?? "your account"}.`
         }
         confirmLabel={isInside ? "Confirm Check-Out" : "Confirm Check-In"}
         variant={isInside ? "destructive" : "default"}

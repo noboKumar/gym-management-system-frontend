@@ -1,0 +1,125 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { operationsApi } from "./operations.api";
+
+export function useAdminDashboardQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["dashboard", "admin"],
+    queryFn: ({ signal }) => operationsApi.getAdminDashboard(signal),
+    enabled,
+  });
+}
+
+export function useTrainerDashboardQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["dashboard", "trainer"],
+    queryFn: ({ signal }) => operationsApi.getTrainerDashboard(signal),
+    enabled,
+  });
+}
+
+export function useMemberDashboardQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["dashboard", "member"],
+    queryFn: ({ signal }) => operationsApi.getMemberDashboard(signal),
+    enabled,
+  });
+}
+
+export function useLiveAttendanceQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["attendance", "live"],
+    queryFn: ({ signal }) => operationsApi.listLiveAttendance(signal),
+    enabled,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useAttendanceHistoryQuery(
+  params?: { page?: number; limit?: number; state?: string; search?: string },
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["attendance", "list", params],
+    queryFn: ({ signal }) => operationsApi.listAttendance(params, signal),
+    enabled,
+  });
+}
+
+export function useSelfCheckInMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload?: { memberId?: string; notes?: string }) =>
+      operationsApi.checkIn(payload ?? {}),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+
+export function useSelfCheckOutMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload?: { memberId?: string; notes?: string }) =>
+      operationsApi.checkOut(payload ?? {}),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+
+export function useQrScanMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { qrToken: string; notes?: string }) =>
+      operationsApi.qrScan(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+
+export function useExpensesQuery(
+  params?: { page?: number; limit?: number; category?: string },
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["expenses", params],
+    queryFn: ({ signal }) => operationsApi.listExpenses(params, signal),
+    enabled,
+  });
+}
+
+export function useSupplementsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["supplements"],
+    queryFn: ({ signal }) => operationsApi.listSupplements(signal),
+    enabled,
+  });
+}
+
+export function useFinancialReportQuery(month?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "financial", month],
+    queryFn: ({ signal }) => operationsApi.getFinancialReport(month, signal),
+    enabled,
+  });
+}
+
+export function useAttendanceReportQuery(month?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "attendance", month],
+    queryFn: ({ signal }) => operationsApi.getAttendanceReport(month, signal),
+    enabled,
+  });
+}
+
+export function useNotificationsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["notifications"],
+    queryFn: ({ signal }) => operationsApi.listNotifications(signal),
+    enabled,
+  });
+}

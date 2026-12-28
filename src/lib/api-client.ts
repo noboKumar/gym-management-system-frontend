@@ -14,18 +14,56 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiMeta {
+  page?: number;
+  limit?: number;
+  total?: number;
+  totalPages?: number;
+  requestId?: string;
+  [key: string]: unknown;
+}
+
+export interface ApiSuccessEnvelope<T> {
+  success: true;
+  data: T;
+  meta?: ApiMeta;
+}
+
+export interface ApiErrorEnvelope {
+  success: false;
+  error?: {
+    code?: string;
+    message?: string;
+    details?: unknown;
+  };
+  message?: string;
+  code?: string;
+  details?: unknown;
+}
+
 export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   params?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
   tenantId?: string;
 }
 
+function getNormalizedBaseUrl(): string {
+  const raw = APP_CONFIG.apiUrl.replace(/\/+$/, "");
+  if (raw.endsWith("/api/v1")) {
+    return raw;
+  }
+  return `${raw}/api/v1`;
+}
+
 function buildUrl(
   endpoint: string,
   params?: ApiRequestOptions["params"]
 ): string {
-  const base = APP_CONFIG.apiUrl.replace(/\/+$/, "");
-  const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+  const base = getNormalizedBaseUrl();
+  const cleanEndpoint = endpoint.startsWith("/api/v1/")
+    ? endpoint.slice("/api/v1".length)
+    : endpoint;
+  const path = cleanEndpoint.startsWith("/") ? cleanEndpoint : `/${cleanEndpoint}`;
   const url = new URL(`${base}${path}`);
 
   if (params) {
@@ -39,10 +77,10 @@ function buildUrl(
   return url.toString();
 }
 
-async function request<T>(
+async function rawRequest<T>(
   endpoint: string,
   options: ApiRequestOptions = {}
-): Promise<T> {
+): Promise<{ data: T; meta?: ApiMeta }> {
   const { params, body, headers, tenantId, ...init } = options;
 
   const requestHeaders = new Headers(headers);
@@ -66,14 +104,16 @@ async function request<T>(
     let details: unknown;
 
     try {
-      const payload = (await response.json()) as {
-        message?: string;
-        code?: string;
-        details?: unknown;
-      };
-      if (payload.message) errorMessage = payload.message;
-      errorCode = payload.code;
-      details = payload.details;
+      const payload = (await response.json()) as ApiErrorEnvelope;
+      if (payload.error) {
+        if (payload.error.message) errorMessage = payload.error.message;
+        errorCode = payload.error.code;
+        details = payload.error.details;
+      } else {
+        if (payload.message) errorMessage = payload.message;
+        errorCode = payload.code;
+        details = payload.details;
+      }
     } catch {
       // Non-JSON error response; keep status-based message.
     }
@@ -82,15 +122,42 @@ async function request<T>(
   }
 
   if (response.status === 204) {
-    return undefined as T;
+    return { data: undefined as T };
   }
 
-  return (await response.json()) as T;
+  const json = (await response.json()) as ApiSuccessEnvelope<T> | T;
+  if (
+    json !== null &&
+    typeof json === "object" &&
+    "success" in json &&
+    json.success === true &&
+    "data" in json
+  ) {
+    return {
+      data: json.data,
+      meta: json.meta,
+    };
+  }
+
+  return { data: json as T };
+}
+
+async function request<T>(
+  endpoint: string,
+  options: ApiRequestOptions = {}
+): Promise<T> {
+  const result = await rawRequest<T>(endpoint, options);
+  return result.data;
 }
 
 export const apiClient = {
   get: <T>(endpoint: string, options?: Omit<ApiRequestOptions, "method" | "body">) =>
     request<T>(endpoint, { ...options, method: "GET" }),
+
+  getWithMeta: <T>(
+    endpoint: string,
+    options?: Omit<ApiRequestOptions, "method" | "body">
+  ) => rawRequest<T>(endpoint, { ...options, method: "GET" }),
 
   post: <T>(endpoint: string, body?: unknown, options?: Omit<ApiRequestOptions, "method" | "body">) =>
     request<T>(endpoint, { ...options, method: "POST", body }),

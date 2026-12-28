@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Printer, Receipt, X } from "lucide-react";
+import { Check, Loader2, Printer, Receipt, X } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useLanguage } from "@/components/providers/language-provider";
@@ -10,6 +10,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
+import type { StatusVariant } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,127 +21,129 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { siteConfig } from "@/config/site";
-import { cn, formatBDT, formatDate } from "@/lib/utils";
-import { MOCK_BD_MEMBERS } from "@/mocks/bd-members";
+import { useMembersQuery } from "@/features/members/members.queries";
+import type {
+  PaymentDto,
+  PaymentMethod,
+  PaymentPurpose,
+} from "@/features/payments/payments.api";
 import {
-  MOCK_BD_PAYMENTS,
-  type BDPaymentRecord,
-} from "@/mocks/bd-payments";
-import type { BDMethod } from "@/types";
+  useCreatePaymentMutation,
+  usePaymentsQuery,
+  useVerifyPaymentMutation,
+} from "@/features/payments/payments.queries";
+import { cn, formatBDT, formatDate } from "@/lib/utils";
 
-const PAYMENT_METHODS: BDMethod[] = [
-  "Cash",
-  "bKash",
-  "Nagad",
-  "Rocket",
-  "Bank Transfer",
-  "Card",
+const PAYMENT_METHODS: Array<{ label: string; value: PaymentMethod }> = [
+  { label: "Cash", value: "CASH" },
+  { label: "bKash", value: "BKASH" },
+  { label: "Nagad", value: "NAGAD" },
+  { label: "Rocket", value: "ROCKET" },
+  { label: "Bank Transfer", value: "BANK_TRANSFER" },
+  { label: "Card", value: "CARD" },
 ];
 
-const MFS_METHODS: BDMethod[] = ["bKash", "Nagad", "Rocket"];
+const MFS_METHODS: PaymentMethod[] = ["BKASH", "NAGAD", "ROCKET"];
 
 const collectPaymentSchema = z.object({
   memberId: z.string().min(1, "Select a member."),
-  feeType: z.enum(["Membership", "Admission", "Renewal", "Advance", "Refund"]),
-  method: z.enum(["Cash", "bKash", "Nagad", "Rocket", "Bank Transfer", "Card"]),
-  amount: z.number().min(1, "Amount must be at least ৳1."),
+  purpose: z.enum(["MEMBERSHIP", "PT", "REGISTRATION", "SUPPLEMENT", "OTHER"]),
+  method: z.enum(["CASH", "BKASH", "NAGAD", "ROCKET", "BANK_TRANSFER", "CARD"]),
+  amountBdt: z.number().min(1, "Amount must be at least ৳1."),
   transactionRef: z.string().trim().optional(),
   senderMobile: z.string().trim().optional(),
-  verificationStatus: z.enum(["Verified", "Pending Verification"]),
+  verifyImmediately: z.boolean(),
 });
 
 type CollectPaymentValues = z.infer<typeof collectPaymentSchema>;
 
+function mapVerificationToStatus(status: string): StatusVariant {
+  if (status === "VERIFIED") return "paid";
+  if (status === "REJECTED") return "expired";
+  if (status === "REFUNDED") return "refunded";
+  return "pending";
+}
+
 export default function AdminPaymentsPage() {
   const { locale } = useLanguage();
-  const [payments, setPayments] =
-    React.useState<BDPaymentRecord[]>(MOCK_BD_PAYMENTS);
-  const [activeReceipt, setActiveReceipt] =
-    React.useState<BDPaymentRecord | null>(null);
-  const [receiptLayout, setReceiptLayout] = React.useState<"a4" | "compact">(
-    "a4"
-  );
+  const { data: paymentsRes, isLoading } = usePaymentsQuery({ page: 1, limit: 50 });
+  const { data: membersRes } = useMembersQuery({ page: 1, limit: 100 });
+  const createPayment = useCreatePaymentMutation();
+  const verifyPayment = useVerifyPaymentMutation();
+
+  const payments = paymentsRes?.data ?? [];
+  const members = membersRes?.data ?? [];
+
+  const [activeReceipt, setActiveReceipt] = React.useState<PaymentDto | null>(null);
+  const [receiptLayout, setReceiptLayout] = React.useState<"a4" | "compact">("a4");
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     control,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<CollectPaymentValues>({
     resolver: zodResolver(collectPaymentSchema),
     defaultValues: {
-      memberId: MOCK_BD_MEMBERS[0]?.memberId ?? "MEM-000124",
-      feeType: "Membership",
-      method: "bKash",
-      amount: 1000,
+      memberId: "",
+      purpose: "MEMBERSHIP",
+      method: "BKASH",
+      amountBdt: 1000,
       transactionRef: "",
       senderMobile: "",
-      verificationStatus: "Verified",
+      verifyImmediately: true,
     },
   });
 
+  React.useEffect(() => {
+    if (members.length > 0) {
+      setValue("memberId", members[0].id);
+    }
+  }, [members, setValue]);
+
   const selectedMethod = useWatch({ control, name: "method" });
-  const selectedMemberId = useWatch({ control, name: "memberId" });
-  const selectedMember = MOCK_BD_MEMBERS.find(
-    (m) => m.memberId === selectedMemberId
-  );
   const isMfs = MFS_METHODS.includes(selectedMethod);
 
-  const onSubmit = (values: CollectPaymentValues) => {
-    const member = MOCK_BD_MEMBERS.find((m) => m.memberId === values.memberId);
-    if (!member) return;
-
-    const receiptNumber = `RCP-2026-${1042 + payments.length}`;
-    const remainingDue =
-      values.feeType === "Refund"
-        ? member.dueAmount
-        : Math.max(0, member.dueAmount - values.amount);
-
-    const newPayment: BDPaymentRecord = {
-      id: `pay_bd_${payments.length + 10}`,
-      receiptNumber,
-      memberId: member.memberId,
-      memberName: member.name,
-      phone: member.phone,
-      packageName: member.packageName,
-      feeType: values.feeType,
-      method: values.method,
-      amount: values.amount,
-      remainingDueAfter: remainingDue,
-      transactionRef: values.transactionRef || undefined,
-      senderMobile: values.senderMobile || undefined,
-      verificationStatus: values.verificationStatus,
-      paidAt: "2026-12-28",
-      status:
-        values.feeType === "Refund"
-          ? "refunded"
-          : remainingDue > 0
-            ? "partially_paid"
-            : "paid",
-      collectedBy: "Kamrul (Reception)",
-    };
-
-    setPayments((prev) => [newPayment, ...prev]);
-    setActiveReceipt(newPayment);
-    reset({
-      ...values,
-      transactionRef: "",
-      senderMobile: "",
-    });
+  const onSubmit = async (values: CollectPaymentValues) => {
+    setSubmitError(null);
+    try {
+      const created = await createPayment.mutateAsync({
+        memberId: values.memberId,
+        purpose: values.purpose as PaymentPurpose,
+        method: values.method,
+        amountBdt: values.amountBdt,
+        transactionRef: values.transactionRef || undefined,
+        senderMobile: values.senderMobile || undefined,
+        verifyImmediately: values.verifyImmediately,
+      });
+      setActiveReceipt(created);
+      reset({
+        ...values,
+        transactionRef: "",
+        senderMobile: "",
+      });
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to record payment."
+      );
+    }
   };
 
-  const columns: DataTableColumn<BDPaymentRecord>[] = [
+  const columns: DataTableColumn<PaymentDto>[] = [
     {
       id: "receipt",
       header: locale === "bn" ? "রসিদ ও সদস্য" : "Receipt & Member",
       cell: (row) => (
         <div>
           <p className="font-mono text-xs font-semibold text-foreground">
-            {row.receiptNumber}
+            {row.receiptNo}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            {row.memberName} ({row.phone})
+            {row.member?.fullName ?? "Member"}{" "}
+            {row.member?.phone ? `(${row.member.phone})` : ""}
           </p>
         </div>
       ),
@@ -151,11 +154,11 @@ export default function AdminPaymentsPage() {
       cell: (row) => (
         <div className="text-xs">
           <p className="font-medium text-foreground">
-            {row.method} · {row.feeType}
+            {row.method} · {row.purpose}
           </p>
           {row.transactionRef ? (
             <p className="font-mono text-[11px] text-muted-foreground">
-              TrxID: {row.transactionRef} ({row.verificationStatus})
+              TrxID: {row.transactionRef}
             </p>
           ) : null}
         </div>
@@ -167,10 +170,10 @@ export default function AdminPaymentsPage() {
       cell: (row) => (
         <div className="text-xs tabular-nums">
           <p className="font-semibold text-foreground">
-            {formatBDT(row.amount, locale)}
+            {formatBDT(Number(row.amountBdt), locale)}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Due after: {formatBDT(row.remainingDueAfter, locale)}
+            {formatDate(row.paidAt, locale)}
           </p>
         </div>
       ),
@@ -178,24 +181,46 @@ export default function AdminPaymentsPage() {
     {
       id: "status",
       header: locale === "bn" ? "অবস্থা" : "Status",
-      cell: (row) => <StatusBadge status={row.status} locale={locale} />,
+      cell: (row) => (
+        <StatusBadge
+          status={mapVerificationToStatus(row.verificationStatus)}
+          locale={locale}
+        />
+      ),
     },
     {
       id: "actions",
-      header: locale === "bn" ? "রসিদ" : "Receipt",
+      header: locale === "bn" ? "রসিদ" : "Actions",
       headerClassName: "text-right",
       cellClassName: "text-right",
       cell: (row) => (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setActiveReceipt(row)}
-          className="h-7 gap-1 text-xs"
-        >
-          <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-          Print
-        </Button>
+        <div className="inline-flex items-center gap-1.5">
+          {row.verificationStatus === "PENDING_VERIFICATION" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={verifyPayment.isPending}
+              onClick={() =>
+                verifyPayment.mutate({ id: row.id, decision: "VERIFIED" })
+              }
+              className="h-7 gap-1 text-xs"
+            >
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+              Verify
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setActiveReceipt(row)}
+            className="h-7 gap-1 text-xs"
+          >
+            <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+            Print
+          </Button>
+        </div>
       ),
     },
   ];
@@ -212,7 +237,6 @@ export default function AdminPaymentsPage() {
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Collection Form */}
         <Card className="xl:col-span-5">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
@@ -227,6 +251,12 @@ export default function AdminPaymentsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {submitError ? (
+              <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+                {submitError}
+              </div>
+            ) : null}
+
             <form
               onSubmit={handleSubmit(onSubmit)}
               noValidate
@@ -236,11 +266,6 @@ export default function AdminPaymentsPage() {
                 id="pay-member"
                 label="Select Member"
                 required
-                hint={
-                  selectedMember
-                    ? `Current Due: ${formatBDT(selectedMember.dueAmount)} · Package: ${selectedMember.packageName}`
-                    : undefined
-                }
                 error={errors.memberId?.message}
               >
                 <select
@@ -248,26 +273,26 @@ export default function AdminPaymentsPage() {
                   className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
                   {...register("memberId")}
                 >
-                  {MOCK_BD_MEMBERS.map((m) => (
-                    <option key={m.memberId} value={m.memberId}>
-                      {m.name} ({m.phone}) — Due {formatBDT(m.dueAmount)}
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.fullName} ({m.phone}) — {m.memberCode}
                     </option>
                   ))}
                 </select>
               </FormField>
 
               <div className="grid grid-cols-2 gap-3">
-                <FormField id="pay-type" label="Fee Type" required>
+                <FormField id="pay-type" label="Fee Purpose" required>
                   <select
                     id="pay-type"
                     className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
-                    {...register("feeType")}
+                    {...register("purpose")}
                   >
-                    <option value="Membership">Membership</option>
-                    <option value="Admission">Admission</option>
-                    <option value="Renewal">Renewal</option>
-                    <option value="Advance">Advance</option>
-                    <option value="Refund">Refund</option>
+                    <option value="MEMBERSHIP">Membership</option>
+                    <option value="REGISTRATION">Registration</option>
+                    <option value="PT">Personal Training</option>
+                    <option value="SUPPLEMENT">Supplement</option>
+                    <option value="OTHER">Other</option>
                   </select>
                 </FormField>
 
@@ -278,8 +303,8 @@ export default function AdminPaymentsPage() {
                     {...register("method")}
                   >
                     {PAYMENT_METHODS.map((method) => (
-                      <option key={method} value={method}>
-                        {method}
+                      <option key={method.value} value={method.value}>
+                        {method.label}
                       </option>
                     ))}
                   </select>
@@ -290,12 +315,12 @@ export default function AdminPaymentsPage() {
                 id="pay-amount"
                 label="Amount (৳ BDT)"
                 required
-                error={errors.amount?.message}
+                error={errors.amountBdt?.message}
               >
                 <Input
                   id="pay-amount"
                   type="number"
-                  {...register("amount", { valueAsNumber: true })}
+                  {...register("amountBdt", { valueAsNumber: true })}
                 />
               </FormField>
 
@@ -311,42 +336,43 @@ export default function AdminPaymentsPage() {
                       {...register("transactionRef")}
                     />
                   </FormField>
-                  <FormField
-                    id="pay-sender"
-                    label="Sender Mobile (Optional)"
-                  >
+                  <FormField id="pay-sender" label="Sender Mobile (Optional)">
                     <Input
                       id="pay-sender"
                       placeholder="017XXXXXXXX"
                       {...register("senderMobile")}
                     />
                   </FormField>
-                  <FormField
-                    id="pay-verify"
-                    label="Verification Status"
-                  >
-                    <select
-                      id="pay-verify"
-                      className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
-                      {...register("verificationStatus")}
-                    >
-                      <option value="Verified">Verified</option>
-                      <option value="Pending Verification">
-                        Pending Verification
-                      </option>
-                    </select>
-                  </FormField>
                 </div>
               ) : null}
 
-              <Button type="submit" className="w-full">
-                Record Payment &amp; Generate Receipt
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 rounded border-border accent-orange-500"
+                  {...register("verifyImmediately")}
+                />
+                <span>Verify payment immediately upon recording</span>
+              </label>
+
+              <Button
+                type="submit"
+                disabled={createPayment.isPending}
+                className="w-full"
+              >
+                {createPayment.isPending ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    Recording...
+                  </>
+                ) : (
+                  "Record Payment & Generate Receipt"
+                )}
               </Button>
             </form>
           </CardContent>
         </Card>
 
-        {/* Payment History Table */}
         <Card className="xl:col-span-7">
           <CardHeader>
             <CardTitle>Recent Collections &amp; Receipts</CardTitle>
@@ -355,16 +381,24 @@ export default function AdminPaymentsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <DataTable
-              data={payments}
-              columns={columns}
-              keyExtractor={(row) => row.id}
-            />
+            {isLoading ? (
+              <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                <span>Loading payments...</span>
+              </div>
+            ) : (
+              <DataTable
+                data={payments}
+                columns={columns}
+                keyExtractor={(row) => row.id}
+                emptyTitle="No payments recorded"
+                emptyDescription="Recorded payments will appear here."
+              />
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Printable Receipt Modal */}
       {activeReceipt ? (
         <div
           role="dialog"
@@ -426,7 +460,6 @@ export default function AdminPaymentsPage() {
               </div>
             </div>
 
-            {/* Receipt Body */}
             <div className="space-y-4 text-xs">
               <div className="text-center">
                 <p className="text-base font-bold tracking-wider uppercase">
@@ -442,7 +475,7 @@ export default function AdminPaymentsPage() {
 
               <div className="flex justify-between border-y border-dashed border-zinc-300 py-2">
                 <span>
-                  Receipt: <strong>{activeReceipt.receiptNumber}</strong>
+                  Receipt: <strong>{activeReceipt.receiptNo}</strong>
                 </span>
                 <span>Date: {formatDate(activeReceipt.paidAt)}</span>
               </div>
@@ -451,20 +484,19 @@ export default function AdminPaymentsPage() {
                 <div className="flex justify-between">
                   <span className="text-zinc-600">Member:</span>
                   <span className="font-semibold">
-                    {activeReceipt.memberName} ({activeReceipt.memberId})
+                    {activeReceipt.member?.fullName ?? "Member"} (
+                    {activeReceipt.member?.memberCode ?? activeReceipt.memberId})
                   </span>
                 </div>
+                {activeReceipt.member?.phone ? (
+                  <div className="flex justify-between">
+                    <span className="text-zinc-600">Mobile:</span>
+                    <span>{activeReceipt.member.phone}</span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
-                  <span className="text-zinc-600">Mobile:</span>
-                  <span>{activeReceipt.phone}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-600">Package:</span>
-                  <span>{activeReceipt.packageName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-600">Fee Type:</span>
-                  <span>{activeReceipt.feeType}</span>
+                  <span className="text-zinc-600">Purpose:</span>
+                  <span>{activeReceipt.purpose}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-zinc-600">Payment Method:</span>
@@ -483,18 +515,18 @@ export default function AdminPaymentsPage() {
               <div className="space-y-1 border-t border-dashed border-zinc-300 pt-2">
                 <div className="flex justify-between text-sm font-bold">
                   <span>Amount Paid:</span>
-                  <span>{formatBDT(activeReceipt.amount)}</span>
+                  <span>{formatBDT(Number(activeReceipt.amountBdt))}</span>
                 </div>
                 <div className="flex justify-between text-zinc-700">
-                  <span>Remaining Due:</span>
+                  <span>Status:</span>
                   <span className="font-semibold">
-                    {formatBDT(activeReceipt.remainingDueAfter)}
+                    {activeReceipt.verificationStatus}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-end justify-between pt-6 text-[11px] text-zinc-500">
-                <span>Collected by: {activeReceipt.collectedBy}</span>
+                <span>Iron House Fitness</span>
                 <span className="border-t border-zinc-400 px-3 pt-1">
                   Authorized Signature
                 </span>

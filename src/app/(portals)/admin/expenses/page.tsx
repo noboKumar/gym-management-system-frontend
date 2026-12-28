@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, DollarSign, TrendingDown, Wallet } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, DollarSign, Loader2, TrendingDown, Wallet } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useLanguage } from "@/components/providers/language-provider";
@@ -19,39 +20,51 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatBDT, formatDate } from "@/lib/utils";
+import { operationsApi, type ExpenseDto } from "@/features/operations/operations.api";
 import {
-  EXPENSE_CATEGORIES,
-  MOCK_BD_EXPENSES,
-  type BDExpenseRecord,
-} from "@/mocks/bd-expenses";
+  useExpensesQuery,
+  useFinancialReportQuery,
+} from "@/features/operations/operations.queries";
+import { formatBDT, formatDate } from "@/lib/utils";
+
+const EXPENSE_CATEGORIES = [
+  { label: "Monthly Rent", value: "RENT" },
+  { label: "Electricity Bill", value: "ELECTRICITY" },
+  { label: "Water Bill", value: "WATER" },
+  { label: "Staff Salaries", value: "SALARIES" },
+  { label: "Trainer Payouts", value: "TRAINER_PAYOUTS" },
+  { label: "Equipment", value: "EQUIPMENT" },
+  { label: "Maintenance", value: "MAINTENANCE" },
+  { label: "Cleaning", value: "CLEANING" },
+  { label: "Supplements", value: "SUPPLEMENTS" },
+  { label: "Other", value: "OTHER" },
+] as const;
 
 const expenseSchema = z.object({
-  category: z.enum([
-    "Monthly Rent",
-    "Electricity Bill",
-    "Water Bill",
-    "Staff Salaries",
-    "Trainer Payments",
-    "Equipment Maintenance",
-    "Cleaning Expenses",
-    "Supplement Purchases",
-    "Other",
-  ]),
-  description: z.string().trim().min(3, "Description is required."),
-  amount: z.number().min(1, "Amount must be at least ৳1."),
-  paidVia: z.enum(["Cash", "bKash", "Bank Transfer"]),
+  category: z.string().min(1),
+  title: z.string().trim().min(2, "Description is required."),
+  amountBdt: z.number().min(1, "Amount must be at least ৳1."),
+  method: z.enum(["CASH", "BKASH", "NAGAD", "BANK_TRANSFER"]),
 });
 
 type ExpenseFormValues = z.infer<typeof expenseSchema>;
 
-const MONTHLY_COLLECTIONS = 385000;
-const OUTSTANDING_DUES = 42500;
-
 export default function AdminExpensesPage() {
   const { locale } = useLanguage();
-  const [expenses, setExpenses] =
-    React.useState<BDExpenseRecord[]>(MOCK_BD_EXPENSES);
+  const queryClient = useQueryClient();
+  const { data: expensesRes, isLoading } = useExpensesQuery({ page: 1, limit: 50 });
+  const { data: financial } = useFinancialReportQuery();
+
+  const expenses = expensesRes?.data ?? [];
+
+  const createMutation = useMutation({
+    mutationFn: operationsApi.createExpense,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      void queryClient.invalidateQueries({ queryKey: ["reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
 
   const {
     register,
@@ -61,47 +74,41 @@ export default function AdminExpensesPage() {
   } = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
-      category: "Electricity Bill",
-      description: "",
-      amount: 5000,
-      paidVia: "Cash",
+      category: "ELECTRICITY",
+      title: "",
+      amountBdt: 5000,
+      method: "CASH",
     },
   });
 
-  const totalExpenses = React.useMemo(
-    () => expenses.reduce((sum, item) => sum + item.amount, 0),
-    [expenses]
-  );
+  const totalCollections = financial?.totalVerifiedCollectionsBdt ?? 0;
+  const totalExpenses = financial?.totalExpensesBdt ?? 0;
+  const outstandingDues = financial?.outstandingMembershipDuesBdt ?? 0;
+  const netCashflow = financial?.netCashflowBdt ?? totalCollections - totalExpenses;
 
-  const estimatedOperatingBalance = MONTHLY_COLLECTIONS - totalExpenses;
-
-  const onSubmit = (values: ExpenseFormValues) => {
-    const newItem: BDExpenseRecord = {
-      id: `exp_${expenses.length + 10}`,
+  const onSubmit = async (values: ExpenseFormValues) => {
+    await createMutation.mutateAsync({
       category: values.category,
-      description: values.description,
-      amount: values.amount,
-      date: "2026-12-28",
-      paidVia: values.paidVia,
-      recordedBy: "Kamrul (Reception)",
-    };
-    setExpenses((prev) => [newItem, ...prev]);
+      title: values.title,
+      amountBdt: values.amountBdt,
+      method: values.method,
+    });
     reset({
       category: values.category,
-      description: "",
-      amount: 1000,
-      paidVia: values.paidVia,
+      title: "",
+      amountBdt: 1000,
+      method: values.method,
     });
   };
 
-  const columns: DataTableColumn<BDExpenseRecord>[] = [
+  const columns: DataTableColumn<ExpenseDto>[] = [
     {
       id: "category",
       header: locale === "bn" ? "খাত ও বিবরণ" : "Category & Description",
       cell: (row) => (
         <div>
           <p className="text-xs font-semibold text-foreground">{row.category}</p>
-          <p className="text-[11px] text-muted-foreground">{row.description}</p>
+          <p className="text-[11px] text-muted-foreground">{row.title}</p>
         </div>
       ),
     },
@@ -109,7 +116,7 @@ export default function AdminExpensesPage() {
       id: "paidVia",
       header: locale === "bn" ? "মাধ্যম" : "Paid Via",
       cell: (row) => (
-        <span className="text-xs text-muted-foreground">{row.paidVia}</span>
+        <span className="text-xs text-muted-foreground">{row.method}</span>
       ),
     },
     {
@@ -117,7 +124,7 @@ export default function AdminExpensesPage() {
       header: locale === "bn" ? "তারিখ" : "Date",
       cell: (row) => (
         <span className="text-xs tabular-nums text-muted-foreground">
-          {formatDate(row.date, locale)}
+          {formatDate(row.expenseDate, locale)}
         </span>
       ),
     },
@@ -128,7 +135,7 @@ export default function AdminExpensesPage() {
       cellClassName: "text-right",
       cell: (row) => (
         <span className="text-xs font-semibold tabular-nums text-foreground">
-          {formatBDT(row.amount, locale)}
+          {formatBDT(Number(row.amountBdt), locale)}
         </span>
       ),
     },
@@ -142,32 +149,32 @@ export default function AdminExpensesPage() {
             ? "খরচ ও প্রাথমিক হিসাব"
             : "Gym Expenses & Basic Accounts"
         }
-        description="Track rent, electricity, salaries, maintenance, and operating balance separately from member collections."
+        description="Track rent, electricity, salaries, maintenance, and net cashflow separately from member collections."
       />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Total Collections (Dec)"
-          value={formatBDT(MONTHLY_COLLECTIONS, locale)}
+          label="Verified Collections"
+          value={formatBDT(totalCollections, locale)}
           description="Cash, bKash, Nagad & Bank received"
           icon={DollarSign}
         />
         <StatCard
-          label="Total Expenses (Dec)"
+          label="Total Expenses"
           value={formatBDT(totalExpenses, locale)}
           description="Rent, utilities, payroll & maintenance"
           icon={TrendingDown}
         />
         <StatCard
           label="Outstanding Dues"
-          value={formatBDT(OUTSTANDING_DUES, locale)}
+          value={formatBDT(outstandingDues, locale)}
           description="Uncollected member balances"
           icon={AlertCircle}
         />
         <StatCard
-          label="Est. Operating Balance"
-          value={formatBDT(estimatedOperatingBalance, locale)}
-          description="Collections minus recorded expenses"
+          label="Net Cashflow"
+          value={formatBDT(netCashflow, locale)}
+          description="Verified collections minus expenses"
           icon={Wallet}
         />
       </section>
@@ -177,7 +184,7 @@ export default function AdminExpensesPage() {
           <CardHeader>
             <CardTitle>Record Gym Expense</CardTitle>
             <CardDescription>
-              Log daily operational expenses in BDT (demo state).
+              Log daily operational expenses in BDT.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -193,8 +200,8 @@ export default function AdminExpensesPage() {
                   {...register("category")}
                 >
                   {EXPENSE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label}
                     </option>
                   ))}
                 </select>
@@ -204,12 +211,12 @@ export default function AdminExpensesPage() {
                 id="exp-desc"
                 label="Description"
                 required
-                error={errors.description?.message}
+                error={errors.title?.message}
               >
                 <Input
                   id="exp-desc"
                   placeholder="e.g., DESCO electric bill"
-                  {...register("description")}
+                  {...register("title")}
                 />
               </FormField>
 
@@ -217,12 +224,12 @@ export default function AdminExpensesPage() {
                 id="exp-amt"
                 label="Amount (৳ BDT)"
                 required
-                error={errors.amount?.message}
+                error={errors.amountBdt?.message}
               >
                 <Input
                   id="exp-amt"
                   type="number"
-                  {...register("amount", { valueAsNumber: true })}
+                  {...register("amountBdt", { valueAsNumber: true })}
                 />
               </FormField>
 
@@ -230,16 +237,28 @@ export default function AdminExpensesPage() {
                 <select
                   id="exp-via"
                   className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
-                  {...register("paidVia")}
+                  {...register("method")}
                 >
-                  <option value="Cash">Cash</option>
-                  <option value="bKash">bKash</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="CASH">Cash</option>
+                  <option value="BKASH">bKash</option>
+                  <option value="NAGAD">Nagad</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
                 </select>
               </FormField>
 
-              <Button type="submit" className="w-full">
-                Add Expense Entry
+              <Button
+                type="submit"
+                disabled={createMutation.isPending}
+                className="w-full"
+              >
+                {createMutation.isPending ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Add Expense Entry"
+                )}
               </Button>
             </form>
           </CardContent>
@@ -249,15 +268,24 @@ export default function AdminExpensesPage() {
           <CardHeader>
             <CardTitle>Monthly Expense Ledger</CardTitle>
             <CardDescription>
-              Recorded gym operating costs for December 2026
+              Recorded gym operating costs
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <DataTable
-              data={expenses}
-              columns={columns}
-              keyExtractor={(row) => row.id}
-            />
+            {isLoading ? (
+              <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+                <span>Loading expenses...</span>
+              </div>
+            ) : (
+              <DataTable
+                data={expenses}
+                columns={columns}
+                keyExtractor={(row) => row.id}
+                emptyTitle="No expenses recorded"
+                emptyDescription="Add an expense entry to track operating costs."
+              />
+            )}
           </CardContent>
         </Card>
       </div>

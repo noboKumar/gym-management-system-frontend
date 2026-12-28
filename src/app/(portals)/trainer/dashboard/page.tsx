@@ -1,8 +1,12 @@
-import { Calendar, CheckCircle2, Users, Wallet } from "lucide-react";
+"use client";
+
+import * as React from "react";
+import { Calendar, CheckCircle2, Loader2, Users, Wallet } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
+import type { StatusVariant } from "@/types";
 import {
   Card,
   CardContent,
@@ -10,37 +14,45 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useTrainerDashboardQuery } from "@/features/operations/operations.queries";
 import { TrainerScheduleSection } from "@/features/portals/trainer/schedule-section";
-import { DEMO_ACCOUNTS } from "@/lib/auth/auth-config";
-import { formatBDT, formatDate } from "@/lib/utils";
-import {
-  MOCK_TRAINER_ASSIGNED_MEMBERS,
-  MOCK_TRAINER_OVERVIEW,
-  MOCK_TRAINER_PAYOUTS,
-  type TrainerAssignedMember,
-  type TrainerPayoutRecord,
-} from "@/mocks/trainer-portal";
+import type { PtEnrollmentDto } from "@/features/pt/pt.api";
+import { usePtEnrollmentsQuery } from "@/features/pt/pt.queries";
+import { formatDate } from "@/lib/utils";
 
-const memberColumns: DataTableColumn<TrainerAssignedMember>[] = [
+function mapPtStatus(status: string): StatusVariant {
+  if (status === "ACTIVE" || status === "COMPLETED") return "active";
+  if (status === "SUSPENDED" || status === "CANCELLED") return "expired";
+  return "pending";
+}
+
+const memberColumns: DataTableColumn<PtEnrollmentDto>[] = [
   {
     id: "name",
     header: "Member",
     cell: (row) => (
       <div>
-        <p className="text-xs font-medium text-foreground">{row.name}</p>
+        <p className="text-xs font-medium text-foreground">
+          {row.member?.fullName ?? "Member"}
+        </p>
         <p className="font-mono text-[11px] text-muted-foreground">
-          {row.memberId} · {row.phone}
+          {row.member?.memberCode ?? row.memberId}
+          {row.member?.phone ? ` · ${row.member.phone}` : ""}
         </p>
       </div>
     ),
   },
   {
-    id: "goal",
-    header: "Goal & Plan",
+    id: "package",
+    header: "PT Package",
     cell: (row) => (
       <div>
-        <p className="text-xs text-foreground">{row.primaryGoal}</p>
-        <p className="text-[11px] text-muted-foreground">{row.plan}</p>
+        <p className="text-xs text-foreground">
+          {row.package?.name ?? "Personal Training"}
+        </p>
+        <p className="text-[11px] text-muted-foreground">
+          Ends {formatDate(row.endDate)}
+        </p>
       </div>
     ),
   },
@@ -49,17 +61,7 @@ const memberColumns: DataTableColumn<TrainerAssignedMember>[] = [
     header: "PT Sessions",
     cell: (row) => (
       <span className="text-xs tabular-nums text-foreground">
-        {row.sessionsCompleted} done ·{" "}
-        <strong>{row.remainingPtSessions} left</strong>
-      </span>
-    ),
-  },
-  {
-    id: "lastSession",
-    header: "Last Session",
-    cell: (row) => (
-      <span className="text-xs tabular-nums text-muted-foreground">
-        {formatDate(row.lastSessionDate)}
+        {row.usedSessions} done · <strong>{row.remainingSessions} left</strong>
       </span>
     ),
   },
@@ -68,59 +70,32 @@ const memberColumns: DataTableColumn<TrainerAssignedMember>[] = [
     header: "Status",
     headerClassName: "text-right",
     cellClassName: "text-right",
-    cell: (row) => <StatusBadge status={row.status} />,
-  },
-];
-
-const payoutColumns: DataTableColumn<TrainerPayoutRecord>[] = [
-  {
-    id: "period",
-    header: "Pay Period",
-    cell: (row) => (
-      <div>
-        <p className="text-xs font-medium text-foreground">{row.period}</p>
-        <p className="text-[11px] text-muted-foreground">
-          {row.compensationModel} · {row.sessionsCount} PT sessions
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: "breakdown",
-    header: "Salary + Commission",
-    cell: (row) => (
-      <span className="text-xs tabular-nums text-muted-foreground">
-        {formatBDT(row.baseSalary)} + {formatBDT(row.sessionCommission)}
-      </span>
-    ),
-  },
-  {
-    id: "total",
-    header: "Total",
-    cell: (row) => (
-      <span className="text-xs font-semibold tabular-nums text-foreground">
-        {formatBDT(row.totalAmount)}
-      </span>
-    ),
-  },
-  {
-    id: "status",
-    header: "Status",
-    headerClassName: "text-right",
-    cellClassName: "text-right",
-    cell: (row) => <StatusBadge status={row.status} />,
+    cell: (row) => <StatusBadge status={mapPtStatus(row.status)} />,
   },
 ];
 
 export default function TrainerDashboardPage() {
-  const trainer = DEMO_ACCOUNTS.TRAINER.user;
-  const overview = MOCK_TRAINER_OVERVIEW;
+  const { data: dashboard, isLoading } = useTrainerDashboardQuery();
+  const { data: enrollments = [] } = usePtEnrollmentsQuery();
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
+          <span>Loading trainer dashboard...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const trainerName = dashboard?.trainer.fullName ?? "Coach";
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome, Coach ${trainer.name}`}
-        description={`${overview.compensationModel} · Manage assigned members, PT sessions, and payouts.`}
+        title={`Coach ${trainerName}`}
+        description={`Trainer Portal · ${dashboard?.trainer.compensationModel ?? "Salary + Commission"}`}
       />
 
       <section
@@ -128,27 +103,27 @@ export default function TrainerDashboardPage() {
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         <StatCard
-          label="Assigned Members"
-          value={String(overview.assignedMembersCount)}
-          description="Active PT & floor roster"
+          label="Active PT Enrollments"
+          value={String(dashboard?.activePtEnrollments ?? 0)}
+          description={`${enrollments.length} total assigned`}
           icon={Users}
         />
         <StatCard
-          label="Today's Sessions"
-          value={String(overview.todaysSessionsCount)}
-          description="Scheduled on the floor today"
-          icon={Calendar}
-        />
-        <StatCard
-          label="Completed This Month"
-          value={String(overview.completedThisMonth)}
-          description={`${overview.upcomingSessionsCount} upcoming sessions`}
+          label="Workout Plans"
+          value={String(dashboard?.workoutPlansCount ?? 0)}
+          description="Created for assigned members"
           icon={CheckCircle2}
         />
         <StatCard
-          label="Monthly Earnings (BDT)"
-          value={formatBDT(overview.monthlyCompensation)}
-          description={`Next payout: ${formatDate(overview.nextPayoutDate)}`}
+          label="Diet Plans"
+          value={String(dashboard?.dietPlansCount ?? 0)}
+          description="Bangla & English nutrition guides"
+          icon={Calendar}
+        />
+        <StatCard
+          label="Assigned Classes"
+          value={String(dashboard?.assignedClassesCount ?? 0)}
+          description={`Status: ${dashboard?.trainer.status ?? "ACTIVE"}`}
           icon={Wallet}
         />
       </section>
@@ -158,63 +133,19 @@ export default function TrainerDashboardPage() {
       <section id="members">
         <Card>
           <CardHeader>
-            <CardTitle>Assigned Members &amp; Remaining PT Sessions</CardTitle>
+            <CardTitle>Assigned PT Members</CardTitle>
             <CardDescription>
-              Track member goals, completed sessions, and remaining PT credits
+              Members enrolled in personal training under your supervision
             </CardDescription>
           </CardHeader>
           <CardContent>
             <DataTable
-              data={MOCK_TRAINER_ASSIGNED_MEMBERS}
+              data={enrollments}
               columns={memberColumns}
               keyExtractor={(row) => row.id}
+              emptyTitle="No assigned PT members"
+              emptyDescription="Assigned PT enrollments will appear here."
             />
-          </CardContent>
-        </Card>
-      </section>
-
-      <section
-        id="compensation"
-        className="grid grid-cols-1 gap-4 xl:grid-cols-3"
-      >
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <CardTitle>Salary, Per-Session &amp; Commission History</CardTitle>
-            <CardDescription>
-              Monthly salary plus PT session commissions in BDT
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <DataTable
-              data={MOCK_TRAINER_PAYOUTS}
-              columns={payoutColumns}
-              keyExtractor={(row) => row.id}
-            />
-          </CardContent>
-        </Card>
-
-        <Card id="profile">
-          <CardHeader>
-            <CardTitle>Coach Profile Settings</CardTitle>
-            <CardDescription>Trainer account summary</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <div className="flex justify-between border-b border-border py-2">
-              <span className="text-muted-foreground">Name</span>
-              <span className="font-medium text-foreground">{trainer.name}</span>
-            </div>
-            <div className="flex justify-between border-b border-border py-2">
-              <span className="text-muted-foreground">Email</span>
-              <span className="font-medium text-foreground">
-                {trainer.email}
-              </span>
-            </div>
-            <div className="flex justify-between py-2">
-              <span className="text-muted-foreground">Compensation</span>
-              <span className="font-medium text-foreground">
-                {overview.compensationModel}
-              </span>
-            </div>
           </CardContent>
         </Card>
       </section>

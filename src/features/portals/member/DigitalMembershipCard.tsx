@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Download, Info, Lock, Printer } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Download, Info, Loader2, Lock, Printer } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,33 +12,55 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { useAuth } from "@/features/auth/hooks/use-auth";
 import { CardPrintLayout } from "@/features/membership-cards/components/CardPrintLayout";
 import { MembershipCard } from "@/features/membership-cards/components/MembershipCard";
-import {
-  getDefaultGymBranding,
-  mapMemberToCardData,
-} from "@/features/membership-cards/services/card-service";
+import { memberCardService } from "@/features/membership-cards/services/card-service";
 import { downloadMembershipCardPng } from "@/features/membership-cards/utils/download-card";
 import { formatDate } from "@/lib/utils";
-import { MOCK_BD_MEMBERS } from "@/mocks/bd-members";
 
 export function DigitalMembershipCard() {
-  const { getEffectiveUserForRole } = useAuth();
-  const activeUser = getEffectiveUserForRole("MEMBER");
   const cardRef = React.useRef<HTMLDivElement | null>(null);
   const [showDetails, setShowDetails] = React.useState(false);
   const [isDownloading, setIsDownloading] = React.useState(false);
 
-  // Strictly resolve card from authenticated member identity (never from URL/browser params)
-  const memberCard = React.useMemo(() => {
-    const branding = getDefaultGymBranding();
-    const record =
-      MOCK_BD_MEMBERS.find(
-        (m) => m.memberId === activeUser.id || m.id === activeUser.id
-      ) ?? MOCK_BD_MEMBERS[0];
-    return mapMemberToCardData(record, branding);
-  }, [activeUser.id]);
+  const {
+    data: memberCard,
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
+    queryKey: ["membership-cards", "me"],
+    queryFn: ({ signal }) => memberCardService.getMyCard(signal),
+  });
+
+  if (isLoading) {
+    return (
+      <Card className="max-w-xl">
+        <CardContent className="flex items-center gap-2 py-10 text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-orange-500" aria-hidden="true" />
+          <span>Loading your digital membership card...</span>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isError || !memberCard) {
+    return (
+      <Card className="max-w-xl">
+        <CardHeader>
+          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            <CardTitle>Membership Card Not Available Yet</CardTitle>
+          </div>
+          <CardDescription>
+            {error instanceof Error
+              ? error.message
+              : "Official digital membership cards are issued only after your membership application is approved."}
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
 
   if (memberCard.approvalStatus !== "approved") {
     return (

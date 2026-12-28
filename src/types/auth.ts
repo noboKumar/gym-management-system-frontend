@@ -2,9 +2,12 @@ export type UserRole = "USER" | "MEMBER" | "TRAINER" | "ADMIN";
 
 export interface AuthenticatedUser {
   id: string;
+  tenantId?: string;
   name: string;
   email: string;
+  phone?: string | null;
   role: UserRole;
+  status?: string;
   initials: string;
   title: string;
 }
@@ -22,5 +25,13 @@ export interface LoginCredentials {
   email: string;
   password: string;
   rememberMe?: boolean;
-  role: UserRole;
+  role?: UserRole;
+}
+
+export interface RegisterPayload {
+  fullName: string;
+  email?: string;
+  phone?: string;
+  password: string;
+  tenantSlug?: string;
 }
