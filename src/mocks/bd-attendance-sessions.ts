@@ -1,9 +1,41 @@
-import type { AttendanceSession } from "@/types/attendance";
+import type { AttendanceSession, ScannerTerminal } from "@/types/attendance";
+
+export const MOCK_SCANNER_TERMINALS: ScannerTerminal[] = [
+  {
+    id: "term_gate_01",
+    name: "Main Entrance HID Gate",
+    location: "Ground Floor Reception",
+    type: "HID_SCANNER",
+    status: "enabled",
+    lastActivityAt: "2026-12-28T10:48:00Z",
+    totalScans: 142,
+    tokenPrefix: "ihf_term_gate01_***",
+  },
+  {
+    id: "term_kiosk_01",
+    name: "Lobby Self-Check Kiosk",
+    location: "Banani Waiting Lounge",
+    type: "TABLET_KIOSK",
+    status: "enabled",
+    lastActivityAt: "2026-12-28T10:15:00Z",
+    totalScans: 64,
+    tokenPrefix: "ihf_term_kiosk1_***",
+  },
+  {
+    id: "term_net_02",
+    name: "2nd Floor Turf Turnstile",
+    location: "Functional Zone",
+    type: "NETWORK_SCANNER",
+    status: "disabled",
+    lastActivityAt: "2026-12-26T14:20:00Z",
+    totalScans: 28,
+    tokenPrefix: "ihf_term_net02_***",
+  },
+];
 
 /**
- * Realistic Bangladesh attendance sessions (timestamps in ISO UTC, displayed in Asia/Dhaka +06:00).
- * Active INSIDE_GYM sessions derive their live elapsed time from `checkInAt`.
- * Replace with Express backend `/attendance/sessions` API calls later.
+ * Realistic Bangladesh attendance sessions demonstrating both QR_SCANNER and
+ * SELF_SERVICE methods (including cross-method check-in/check-out).
  */
 export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
   {
@@ -16,8 +48,11 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     phone: "01819876543",
     packageName: "6-Month Pro + PT",
     membershipStatus: "active",
-    checkInAt: "2026-12-28T10:15:00Z", // 04:15 PM Asia/Dhaka
+    checkInAt: "2026-12-28T10:15:00Z",
     status: "INSIDE_GYM",
+    checkInMethod: "SELF_SERVICE",
+    terminalId: "term_kiosk_01",
+    terminalName: "Lobby Self-Check Kiosk",
   },
   {
     id: "att_102",
@@ -29,8 +64,11 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     phone: "01911224455",
     packageName: "Monthly Basic",
     membershipStatus: "active",
-    checkInAt: "2026-12-28T10:48:00Z", // 04:48 PM Asia/Dhaka
+    checkInAt: "2026-12-28T10:48:00Z",
     status: "INSIDE_GYM",
+    checkInMethod: "QR_SCANNER",
+    terminalId: "term_gate_01",
+    terminalName: "Main Entrance HID Gate",
     note: "Allowed with ৳1,000 due",
   },
   {
@@ -43,10 +81,14 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     phone: "01712345678",
     packageName: "Quarterly Standard",
     membershipStatus: "active",
-    checkInAt: "2026-12-28T01:15:00Z", // 07:15 AM Asia/Dhaka
-    checkOutAt: "2026-12-28T03:05:00Z", // 09:05 AM Asia/Dhaka
+    checkInAt: "2026-12-28T01:15:00Z",
+    checkOutAt: "2026-12-28T03:05:00Z",
     durationMinutes: 110,
     status: "CHECKED_OUT",
+    checkInMethod: "QR_SCANNER",
+    checkOutMethod: "SELF_SERVICE",
+    terminalId: "term_gate_01",
+    terminalName: "Main Entrance HID Gate",
   },
   {
     id: "att_104",
@@ -58,10 +100,12 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     phone: "01712345678",
     packageName: "Quarterly Standard",
     membershipStatus: "active",
-    checkInAt: "2026-12-26T12:00:00Z", // 06:00 PM Asia/Dhaka
-    checkOutAt: "2026-12-26T13:20:00Z", // 07:20 PM Asia/Dhaka
+    checkInAt: "2026-12-26T12:00:00Z",
+    checkOutAt: "2026-12-26T13:20:00Z",
     durationMinutes: 80,
     status: "CHECKED_OUT",
+    checkInMethod: "SELF_SERVICE",
+    checkOutMethod: "SELF_SERVICE",
   },
   {
     id: "att_105",
@@ -73,10 +117,14 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     phone: "01712345678",
     packageName: "Quarterly Standard",
     membershipStatus: "active",
-    checkInAt: "2026-12-26T02:00:00Z", // 08:00 AM Asia/Dhaka (2nd visit same day!)
-    checkOutAt: "2026-12-26T03:05:00Z", // 09:05 AM Asia/Dhaka
+    checkInAt: "2026-12-26T02:00:00Z",
+    checkOutAt: "2026-12-26T03:05:00Z",
     durationMinutes: 65,
     status: "CHECKED_OUT",
+    checkInMethod: "QR_SCANNER",
+    checkOutMethod: "QR_SCANNER",
+    terminalId: "term_gate_01",
+    terminalName: "Main Entrance HID Gate",
   },
   {
     id: "att_106",
@@ -92,6 +140,19 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     checkOutAt: "2026-12-22T02:55:00Z",
     durationMinutes: 85,
     status: "CHECKED_OUT",
+    checkInMethod: "ADMIN_MANUAL",
+    checkOutMethod: "ADMIN_MANUAL",
+    note: "Member forgot card; recorded by reception",
+    auditTrail: [
+      {
+        id: "aud_01",
+        staffName: "Kamrul (Reception)",
+        action: "MANUAL_CHECK_IN",
+        reason: "Member forgot physical ID card",
+        updatedValues: "Checked in & out manually",
+        timestamp: "2026-12-22T01:30:00Z",
+      },
+    ],
   },
   {
     id: "att_107",
@@ -107,6 +168,10 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     checkOutAt: "2026-12-18T13:10:00Z",
     durationMinutes: 90,
     status: "CHECKED_OUT",
+    checkInMethod: "QR_SCANNER",
+    checkOutMethod: "QR_SCANNER",
+    terminalId: "term_gate_01",
+    terminalName: "Main Entrance HID Gate",
   },
   {
     id: "att_108",
@@ -122,20 +187,7 @@ export const MOCK_ATTENDANCE_SESSIONS: AttendanceSession[] = [
     checkOutAt: "2026-12-24T03:25:00Z",
     durationMinutes: 75,
     status: "CHECKED_OUT",
-  },
-  {
-    id: "att_109",
-    memberId: "MEM-000118",
-    memberName: "Farhan Chowdhury",
-    memberPhoto:
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=400&q=80",
-    memberInitials: "FC",
-    phone: "01677889900",
-    packageName: "Monthly Basic",
-    membershipStatus: "expired",
-    checkInAt: "2026-12-22T13:50:00Z",
-    checkOutAt: "2026-12-22T14:55:00Z",
-    durationMinutes: 65,
-    status: "CHECKED_OUT",
+    checkInMethod: "SELF_SERVICE",
+    checkOutMethod: "SELF_SERVICE",
   },
 ];

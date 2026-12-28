@@ -183,7 +183,16 @@ export function LiveAttendanceMonitor() {
                         <StatusBadge status={session.membershipStatus} />
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {session.packageName} · {session.phone}
+                        {session.packageName} · {session.phone} ·{" "}
+                        <span className="font-mono text-[11px]">
+                          In: {session.checkInMethod.replace("_", " ")}
+                          {session.checkOutMethod
+                            ? ` / Out: ${session.checkOutMethod.replace("_", " ")}`
+                            : ""}
+                        </span>
+                        {session.terminalName
+                          ? ` · ${session.terminalName}`
+                          : ""}
                       </p>
                     </div>
                   </div>
