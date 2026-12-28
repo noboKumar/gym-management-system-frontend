@@ -36,7 +36,9 @@ const ROLE_ICONS: Record<UserRole, typeof User> = {
 
 export function LoginForm() {
   const router = useRouter();
-  const { login, isLoading } = useAuth();
+  const { login, register: registerAccount, isLoading } = useAuth();
+  const [mode, setMode] = React.useState<"signin" | "signup">("signin");
+  const [fullName, setFullName] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [forgotNotice, setForgotNotice] = React.useState(false);
@@ -76,19 +78,76 @@ export function LoginForm() {
   const onSubmit = async (values: LoginFormValues) => {
     setAuthError(null);
     try {
+      if (mode === "signup") {
+        if (fullName.trim().length < 2) {
+          setAuthError("Please enter your full name (at least 2 characters).");
+          return;
+        }
+        if (values.password.length < 8) {
+          setAuthError("Password must be at least 8 characters.");
+          return;
+        }
+        const registered = await registerAccount({
+          fullName: fullName.trim(),
+          email: values.email,
+          password: values.password,
+        });
+        router.push(getDashboardRouteForRole(registered.role));
+        return;
+      }
+
       const authenticated = await login(values);
       router.push(getDashboardRouteForRole(authenticated.role));
     } catch (error) {
       setAuthError(
-        error instanceof Error ? error.message : "Invalid email or password."
+        error instanceof Error
+          ? error.message
+          : mode === "signup"
+            ? "Unable to create account."
+            : "Invalid email or password."
       );
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Demo Role Selector (Development / Demo Mode only) */}
-      {isDemoModeEnabled ? (
+      <div className="grid grid-cols-2 rounded-md border border-border bg-muted/40 p-1 text-xs font-medium">
+        <button
+          type="button"
+          onClick={() => {
+            setMode("signin");
+            setAuthError(null);
+          }}
+          className={cn(
+            "rounded py-1.5 transition-colors",
+            mode === "signin"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          Sign In
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode("signup");
+            setValue("email", "");
+            setValue("password", "");
+            setAuthError(null);
+          }}
+          className={cn(
+            "rounded py-1.5 transition-colors",
+            mode === "signup"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          Create Account
+        </button>
+      </div>
+
+      {/* Demo Role Selector (Development / Demo Mode only, Sign In only) */}
+      {isDemoModeEnabled && mode === "signin" ? (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-foreground">
@@ -160,6 +219,19 @@ export function LoginForm() {
       ) : null}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {mode === "signup" ? (
+          <FormField id="signup-name" label="Full Name" required>
+            <Input
+              id="signup-name"
+              type="text"
+              autoComplete="name"
+              placeholder="e.g., Nadia Rahman"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+            />
+          </FormField>
+        ) : null}
+
         <FormField
           id="login-email"
           label="Email"
@@ -239,10 +311,10 @@ export function LoginForm() {
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Signing in...</span>
+              <span>{mode === "signup" ? "Creating account..." : "Signing in..."}</span>
             </>
           ) : (
-            <span>Sign in</span>
+            <span>{mode === "signup" ? "Create Account" : "Sign in"}</span>
           )}
         </Button>
       </form>

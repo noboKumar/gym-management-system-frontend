@@ -4,7 +4,12 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authService } from "@/features/auth/services/auth-service";
 import { DEMO_ACCOUNTS } from "@/lib/auth/auth-config";
-import type { AuthenticatedUser, LoginCredentials, UserRole } from "@/types/auth";
+import type {
+  AuthenticatedUser,
+  LoginCredentials,
+  RegisterPayload,
+  UserRole,
+} from "@/types/auth";
 
 interface AuthContextValue {
   user: AuthenticatedUser | null;
@@ -12,6 +17,7 @@ interface AuthContextValue {
   isLoading: boolean;
   isInitialized: boolean;
   login: (credentials: LoginCredentials) => Promise<AuthenticatedUser>;
+  register: (payload: RegisterPayload) => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<AuthenticatedUser | null>;
   getEffectiveUserForRole: (role: UserRole) => AuthenticatedUser;
@@ -65,6 +71,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [queryClient]
   );
 
+  const register = React.useCallback(
+    async (payload: RegisterPayload) => {
+      setIsLoading(true);
+      try {
+        const registered = await authService.register(payload);
+        setUser(registered);
+        setIsInitialized(true);
+        queryClient.clear();
+        return registered;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [queryClient]
+  );
+
   const logout = React.useCallback(async () => {
     setIsLoading(true);
     try {
@@ -96,11 +118,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       isInitialized,
       login,
+      register,
       logout,
       refreshUser,
       getEffectiveUserForRole,
     }),
-    [user, isLoading, isInitialized, login, logout, refreshUser, getEffectiveUserForRole]
+    [user, isLoading, isInitialized, login, register, logout, refreshUser, getEffectiveUserForRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,11 +1,11 @@
 import { apiClient, ApiError } from "@/lib/api-client";
-import { APP_CONFIG } from "@/lib/constants";
 import type {
   AuthenticatedUser,
   LoginCredentials,
   RegisterPayload,
   UserRole,
 } from "@/types/auth";
+import { betterAuthClient } from "./better-auth-client";
 
 interface BackendAuthUserDto {
   id: string;
@@ -18,11 +18,6 @@ interface BackendAuthUserDto {
   lastLoginAt: string | null;
 }
 
-interface BackendAuthResponse {
-  user: BackendAuthUserDto;
-  expiresAt: string;
-}
-
 interface BackendMeResponse {
   user: BackendAuthUserDto;
   member?: {
@@ -32,8 +27,8 @@ interface BackendMeResponse {
   } | null;
   trainer?: {
     id: string;
-    fullName: string;
-    specialization?: string | null;
+    fullName?: string;
+    specializations?: string[];
   } | null;
 }
 
@@ -89,26 +84,48 @@ export async function loginWithBackend(
   credentials: LoginCredentials
 ): Promise<AuthenticatedUser> {
   if (!credentials.email.trim() || !credentials.password) {
-    throw new Error("Email or mobile number and password are required.");
+    throw new Error("Email and password are required.");
   }
 
-  const res = await apiClient.post<BackendAuthResponse>("/auth/login", {
-    identifier: credentials.email.trim(),
+  const { error } = await betterAuthClient.signIn.email({
+    email: credentials.email.trim().toLowerCase(),
     password: credentials.password,
-    tenantSlug: APP_CONFIG.tenantSlug,
+    rememberMe: credentials.rememberMe ?? true,
   });
 
-  return mapBackendUser(res.user);
+  if (error) {
+    throw new Error(error.message ?? "Invalid email or password.");
+  }
+
+  const me = await fetchCurrentUser();
+  if (!me) {
+    throw new Error("Signed in, but unable to resolve gym profile.");
+  }
+  return me;
 }
 
 export async function registerWithBackend(
   payload: RegisterPayload
 ): Promise<AuthenticatedUser> {
-  const res = await apiClient.post<BackendAuthResponse>("/auth/register", {
-    ...payload,
-    tenantSlug: payload.tenantSlug ?? APP_CONFIG.tenantSlug,
+  if (!payload.email?.trim()) {
+    throw new Error("Email is required for registration.");
+  }
+
+  const { error } = await betterAuthClient.signUp.email({
+    email: payload.email.trim().toLowerCase(),
+    password: payload.password,
+    name: payload.fullName.trim(),
   });
-  return mapBackendUser(res.user);
+
+  if (error) {
+    throw new Error(error.message ?? "Registration failed.");
+  }
+
+  const me = await fetchCurrentUser();
+  if (!me) {
+    throw new Error("Registered, but unable to resolve user profile.");
+  }
+  return me;
 }
 
 export async function fetchCurrentUser(): Promise<AuthenticatedUser | null> {
@@ -116,7 +133,7 @@ export async function fetchCurrentUser(): Promise<AuthenticatedUser | null> {
     const res = await apiClient.get<BackendMeResponse>("/auth/me");
     return mapBackendUser(res.user, {
       memberCode: res.member?.memberCode,
-      trainerSpec: res.trainer?.specialization,
+      trainerSpec: res.trainer?.specializations?.[0],
     });
   } catch (err) {
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -127,13 +144,5 @@ export async function fetchCurrentUser(): Promise<AuthenticatedUser | null> {
 }
 
 export async function logoutBackendSession(): Promise<void> {
-  try {
-    await apiClient.post<{ loggedOut: boolean }>("/auth/logout");
-  } catch (err) {
-    // If session is already expired/invalid, ignore 401 on logout
-    if (err instanceof ApiError && err.status === 401) {
-      return;
-    }
-    throw err;
-  }
+  await betterAuthClient.signOut();
 }
