@@ -1,0 +1,246 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  AlertCircle,
+  Award,
+  Dumbbell,
+  Eye,
+  EyeOff,
+  Loader2,
+  ShieldCheck,
+  User,
+} from "lucide-react";
+import { useForm, useWatch } from "react-hook-form";
+import { FormField } from "@/components/shared/form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useAuth } from "@/features/auth/hooks/use-auth";
+import {
+  loginFormSchema,
+  type LoginFormValues,
+} from "@/features/auth/types";
+import { DEMO_ACCOUNT_LIST, DEMO_ACCOUNTS } from "@/lib/auth/auth-config";
+import { getDashboardRouteForRole } from "@/lib/auth/role-routing";
+import { cn } from "@/lib/utils";
+import type { UserRole } from "@/types/auth";
+
+const ROLE_ICONS: Record<UserRole, typeof User> = {
+  USER: User,
+  MEMBER: Award,
+  TRAINER: Dumbbell,
+  ADMIN: ShieldCheck,
+};
+
+export function LoginForm() {
+  const router = useRouter();
+  const { login, isLoading } = useAuth();
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [authError, setAuthError] = React.useState<string | null>(null);
+  const [forgotNotice, setForgotNotice] = React.useState(false);
+
+  const defaultPreset = DEMO_ACCOUNTS.MEMBER;
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    control,
+    formState: { errors },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginFormSchema),
+    defaultValues: {
+      email: defaultPreset.email,
+      password: defaultPreset.password,
+      rememberMe: false,
+      role: defaultPreset.role,
+    },
+  });
+
+  const selectedRole = useWatch({ control, name: "role" });
+
+  const handleRoleSelect = (role: UserRole) => {
+    const preset = DEMO_ACCOUNTS[role];
+    setValue("role", role, { shouldValidate: true });
+    setValue("email", preset.email, { shouldValidate: true });
+    setValue("password", preset.password, { shouldValidate: true });
+    setAuthError(null);
+  };
+
+  const onSubmit = async (values: LoginFormValues) => {
+    setAuthError(null);
+    try {
+      const authenticated = await login(values);
+      router.push(getDashboardRouteForRole(authenticated.role));
+    } catch (error) {
+      setAuthError(
+        error instanceof Error ? error.message : "Unable to complete demo login."
+      );
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Demo Role Selector */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-foreground">
+            Demo Role Selector
+          </span>
+          <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+            Frontend Demo Only
+          </span>
+        </div>
+
+        <div
+          className="grid grid-cols-2 gap-2"
+          role="radiogroup"
+          aria-label="Select demo role"
+        >
+          {DEMO_ACCOUNT_LIST.map((preset) => {
+            const Icon = ROLE_ICONS[preset.role];
+            const isSelected = selectedRole === preset.role;
+
+            return (
+              <button
+                key={preset.role}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => handleRoleSelect(preset.role)}
+                className={cn(
+                  "flex items-start gap-2.5 rounded-md border p-2.5 text-left transition-colors",
+                  isSelected
+                    ? "border-orange-500 bg-orange-500/10 text-foreground"
+                    : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                )}
+              >
+                <Icon
+                  className={cn(
+                    "mt-0.5 h-4 w-4 shrink-0",
+                    isSelected ? "text-orange-500" : "text-muted-foreground"
+                  )}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-foreground">
+                    {preset.label}
+                  </p>
+                  <p className="line-clamp-1 text-[11px] text-muted-foreground">
+                    {getDashboardRouteForRole(preset.role)}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          {DEMO_ACCOUNTS[selectedRole].description} Selecting a role populates
+          demo credentials for inspecting that portal; real auth will be
+          enforced by the Express backend.
+        </p>
+      </div>
+
+      {authError ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{authError}</span>
+        </div>
+      ) : null}
+
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <FormField
+          id="login-email"
+          label="Email"
+          required
+          error={errors.email?.message}
+        >
+          <Input
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            placeholder="name@ironhouse.example"
+            {...register("email")}
+          />
+        </FormField>
+
+        <FormField
+          id="login-password"
+          label="Password"
+          required
+          error={errors.password?.message}
+        >
+          <div className="relative">
+            <Input
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Enter password"
+              className="pr-9"
+              {...register("password")}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </FormField>
+
+        <div className="flex items-center justify-between text-xs">
+          <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 rounded border-border accent-orange-500"
+              {...register("rememberMe")}
+            />
+            <span>Remember me</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setForgotNotice((prev) => !prev)}
+            className="font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Forgot password?
+          </button>
+        </div>
+
+        {forgotNotice ? (
+          <p className="rounded-md border border-border bg-muted/60 p-2.5 text-[11px] text-muted-foreground">
+            Password reset is disabled in demo mode. Select any role above to
+            auto-fill demo credentials.
+          </p>
+        ) : null}
+
+        <Button
+          type="submit"
+          disabled={isLoading}
+          className="w-full bg-orange-500 font-semibold text-zinc-950 hover:bg-orange-400"
+        >
+          {isLoading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Signing in (Demo)...</span>
+            </>
+          ) : (
+            <span>Continue as {DEMO_ACCOUNTS[selectedRole].label}</span>
+          )}
+        </Button>
+      </form>
+    </div>
+  );
+}

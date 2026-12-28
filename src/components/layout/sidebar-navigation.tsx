@@ -1,0 +1,119 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import type { NavGroup, NavItem } from "@/config/navigation";
+import { cn } from "@/lib/utils";
+
+function isItemActive(pathname: string, href: string, rootHref: string): boolean {
+  const cleanHref = href.split("#")[0];
+  if (cleanHref === rootHref && href.includes("#")) {
+    return false;
+  }
+  if (cleanHref === rootHref) {
+    return pathname === cleanHref;
+  }
+  return pathname === cleanHref || pathname.startsWith(`${cleanHref}/`);
+}
+
+function SidebarNavItem({
+  item,
+  isActive,
+  isCollapsed,
+  onNavigate,
+}: {
+  item: NavItem;
+  isActive: boolean;
+  isCollapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const Icon = item.icon;
+
+  const linkContent = (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        "group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+        isCollapsed && "justify-center px-2",
+        isActive
+          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+          : "text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+      )}
+    >
+      <Icon
+        className={cn(
+          "h-4 w-4 shrink-0 transition-colors",
+          isActive
+            ? "text-sidebar-accent-foreground"
+            : "text-muted-foreground group-hover:text-sidebar-accent-foreground"
+        )}
+        aria-hidden="true"
+      />
+      {!isCollapsed ? <span className="truncate">{item.title}</span> : null}
+    </Link>
+  );
+
+  if (!isCollapsed) {
+    return linkContent;
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
+      <TooltipContent side="right">{item.title}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+interface SidebarNavigationProps {
+  groups: NavGroup[];
+  rootHref: string;
+  isCollapsed: boolean;
+  onNavigate?: () => void;
+}
+
+export function SidebarNavigation({
+  groups,
+  rootHref,
+  isCollapsed,
+  onNavigate,
+}: SidebarNavigationProps) {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      aria-label="Portal navigation"
+      className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4"
+    >
+      {groups.map((group) => (
+        <div key={group.label} className="space-y-1">
+          {!isCollapsed ? (
+            <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground/80 uppercase">
+              {group.label}
+            </p>
+          ) : (
+            <div className="mx-auto my-2 h-px w-6 bg-sidebar-border" />
+          )}
+          <div className="space-y-0.5">
+            {group.items.map((item) => (
+              <SidebarNavItem
+                key={item.href}
+                item={item}
+                isActive={isItemActive(pathname, item.href, rootHref)}
+                isCollapsed={isCollapsed}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}
