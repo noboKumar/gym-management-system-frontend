@@ -25,6 +25,7 @@ export function mapMemberToCardData(
     packageName: member.packageName,
     validUntil: member.validUntil,
     dueAmount: member.dueAmount,
+    approvalStatus: member.approvalStatus,
     membershipStatus: member.membershipStatus,
     paymentStatus: member.paymentStatus,
     gymName: branding.gymName,
@@ -61,6 +62,19 @@ export const memberCardService = {
   async listCards(): Promise<MemberCardData[]> {
     const branding = getDefaultGymBranding();
     return MOCK_BD_MEMBERS.map((member) => mapMemberToCardData(member, branding));
+  },
+
+  /**
+   * Retrieves ONLY the authenticated member's own card.
+   * Never accepts a browser-supplied memberId to authorize another member's card.
+   */
+  async getOwnMemberCard(authenticatedMemberId: string): Promise<MemberCardData | null> {
+    const branding = getDefaultGymBranding();
+    const member = MOCK_BD_MEMBERS.find(
+      (m) => m.memberId === authenticatedMemberId || m.id === authenticatedMemberId
+    );
+    if (!member) return null;
+    return mapMemberToCardData(member, branding);
   },
 
   async fetchGymBrandingFromApi(): Promise<GymCardBranding> {

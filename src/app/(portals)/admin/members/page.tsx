@@ -138,6 +138,7 @@ export default function AdminMembersPage() {
       validUntil: "2027-01-28",
       graceDaysRemaining: 0,
       lastAttendance: "Never",
+      approvalStatus: paidNow > 0 ? "approved" : "pending",
       membershipStatus,
       paymentStatus,
       remainingPtSessions: 0,

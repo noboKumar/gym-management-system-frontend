@@ -60,6 +60,7 @@ export const memberNavigation: NavGroup[] = [
     items: [
       { title: "Dashboard", href: ROUTES.member.dashboard, icon: LayoutDashboard },
       { title: "My Membership", href: ROUTES.member.membership, icon: Info },
+      { title: "My ID Card", href: ROUTES.member.idCard, icon: IdCard },
       { title: "Attendance", href: ROUTES.member.attendance, icon: ClipboardCheck },
       { title: "Payments", href: ROUTES.member.payments, icon: CreditCard },
     ],

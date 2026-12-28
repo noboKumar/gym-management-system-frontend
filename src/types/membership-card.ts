@@ -1,6 +1,7 @@
 import type { MembershipStatus, PaymentStatus } from "./index";
 
 export type CardGenerationStatus = "generated" | "not_generated";
+export type MemberApprovalStatus = "approved" | "pending" | "rejected";
 
 export interface GymCardBranding {
   gymName: string;
@@ -19,6 +20,7 @@ export interface MemberCardData {
   packageName: string;
   validUntil: string;
   dueAmount: number;
+  approvalStatus: MemberApprovalStatus;
   membershipStatus: MembershipStatus;
   paymentStatus: PaymentStatus;
   gymName: string;

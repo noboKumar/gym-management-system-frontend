@@ -22,6 +22,10 @@ import {
 } from "@/components/ui/dialog";
 import { BulkCardToolbar } from "@/features/membership-cards/components/BulkCardToolbar";
 import { CardPrintLayout } from "@/features/membership-cards/components/CardPrintLayout";
+import {
+  MemberCardStats,
+  type CardStatusFilter,
+} from "@/features/membership-cards/components/MemberCardStats";
 import { MemberCardTable } from "@/features/membership-cards/components/MemberCardTable";
 import { MembershipCard } from "@/features/membership-cards/components/MembershipCard";
 import { MembershipCardPreview } from "@/features/membership-cards/components/MembershipCardPreview";
@@ -41,6 +45,8 @@ export default function AdminMembershipCardsPage() {
   });
 
   const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] =
+    React.useState<CardStatusFilter>("all");
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [previewCard, setPreviewCard] = React.useState<MemberCardData | null>(
     null
@@ -53,19 +59,52 @@ export default function AdminMembershipCardsPage() {
 
   const filteredCards = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return cards;
-    return cards.filter(
-      (c) =>
+    return cards.filter((c) => {
+      if (statusFilter === "active") {
+        if (c.approvalStatus !== "approved" || c.membershipStatus !== "active") {
+          return false;
+        }
+      } else if (statusFilter === "frozen") {
+        if (c.approvalStatus !== "approved" || c.membershipStatus !== "frozen") {
+          return false;
+        }
+      } else if (statusFilter === "inactive") {
+        if (
+          c.approvalStatus !== "approved" ||
+          (c.membershipStatus !== "expired" &&
+            c.membershipStatus !== "suspended")
+        ) {
+          return false;
+        }
+      }
+
+      if (!q) return true;
+      return (
         c.memberName.toLowerCase().includes(q) ||
         c.memberId.toLowerCase().includes(q) ||
         c.phone.includes(q)
-    );
-  }, [cards, search]);
+      );
+    });
+  }, [cards, search, statusFilter]);
+
+  // Only approved members are eligible for official card printing
+  const eligibleFilteredCards = React.useMemo(
+    () => filteredCards.filter((c) => c.approvalStatus === "approved"),
+    [filteredCards]
+  );
 
   const selectedCards = React.useMemo(
-    () => cards.filter((c) => selectedIds.has(c.id)),
-    [cards, selectedIds]
+    () =>
+      filteredCards.filter(
+        (c) => selectedIds.has(c.id) && c.approvalStatus === "approved"
+      ),
+    [filteredCards, selectedIds]
   );
+
+  const handleFilterChange = (nextFilter: CardStatusFilter) => {
+    setStatusFilter(nextFilter);
+    setSelectedIds(new Set());
+  };
 
   const handleToggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -80,29 +119,34 @@ export default function AdminMembershipCardsPage() {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       const allSelected =
-        filteredCards.length > 0 &&
-        filteredCards.every((c) => next.has(c.id));
+        eligibleFilteredCards.length > 0 &&
+        eligibleFilteredCards.every((c) => next.has(c.id));
       if (allSelected) {
-        for (const c of filteredCards) next.delete(c.id);
+        for (const c of eligibleFilteredCards) next.delete(c.id);
       } else {
-        for (const c of filteredCards) next.add(c.id);
+        for (const c of eligibleFilteredCards) next.add(c.id);
       }
       return next;
     });
   };
 
   const handleSelectAllFiltered = () => {
-    setSelectedIds(new Set(filteredCards.map((c) => c.id)));
+    setSelectedIds(new Set(eligibleFilteredCards.map((c) => c.id)));
   };
 
   const handleSelectAllRegistered = () => {
-    setSelectedIds(new Set(cards.map((c) => c.id)));
+    setStatusFilter("all");
+    setSelectedIds(
+      new Set(
+        cards.filter((c) => c.approvalStatus === "approved").map((c) => c.id)
+      )
+    );
   };
 
   const handleGenerateSelected = () => {
     setCards((prev) =>
       prev.map((c) =>
-        selectedIds.has(c.id)
+        selectedIds.has(c.id) && c.approvalStatus === "approved"
           ? {
               ...c,
               cardStatus: "generated",
@@ -112,7 +156,7 @@ export default function AdminMembershipCardsPage() {
       )
     );
     setStatusNotice(
-      `Generated / verified ID cards for ${selectedIds.size} selected member(s). No duplicate records created.`
+      `Generated / verified ID cards for ${selectedCards.length} approved member(s). Existing QR tokens preserved.`
     );
   };
 
@@ -132,10 +176,11 @@ export default function AdminMembershipCardsPage() {
   };
 
   const triggerPrintFor = (list: MemberCardData[]) => {
-    setCardsToPrint(list);
+    const eligible = list.filter((c) => c.approvalStatus === "approved");
+    if (eligible.length === 0) return;
+    setCardsToPrint(eligible);
     setPrintConfirmOpen(false);
     setPreviewCard(null);
-    // Allow React to flush print-sheet DOM before invoking browser print
     requestAnimationFrame(() => {
       window.print();
     });
@@ -157,6 +202,10 @@ export default function AdminMembershipCardsPage() {
     }
   };
 
+  const allApprovedCount = cards.filter(
+    (c) => c.approvalStatus === "approved"
+  ).length;
+
   return (
     <>
       <div className="space-y-6 print:hidden">
@@ -169,27 +218,36 @@ export default function AdminMembershipCardsPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => triggerPrintFor(filteredCards)}
-                disabled={filteredCards.length === 0}
+                onClick={() => triggerPrintFor(eligibleFilteredCards)}
+                disabled={eligibleFilteredCards.length === 0}
                 className="gap-1.5"
               >
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                Print Filtered ({filteredCards.length})
+                Print Filtered ({eligibleFilteredCards.length})
               </Button>
               <Button
                 type="button"
                 size="sm"
                 onClick={() => {
-                  setCardsToPrint(cards);
+                  setCardsToPrint(
+                    cards.filter((c) => c.approvalStatus === "approved")
+                  );
                   setPrintConfirmOpen(true);
                 }}
                 className="gap-1.5"
               >
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                Print All ({cards.length})
+                Print All Approved ({allApprovedCount})
               </Button>
             </div>
           }
+        />
+
+        {/* Dynamic Member Statistics (Click to filter) */}
+        <MemberCardStats
+          cards={cards}
+          activeFilter={statusFilter}
+          onFilterChange={handleFilterChange}
         />
 
         {statusNotice ? (
@@ -217,10 +275,12 @@ export default function AdminMembershipCardsPage() {
         <Card>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle>Member Card Registry ({filteredCards.length})</CardTitle>
+              <CardTitle>
+                Member Card Registry ({filteredCards.length})
+              </CardTitle>
               <CardDescription>
-                Select members to generate cards or click any member to preview
-                their 54mm × 86mm card.
+                Select approved members to generate or bulk-print cards.
+                Pending applicants are excluded from card printing.
               </CardDescription>
             </div>
 
@@ -247,7 +307,7 @@ export default function AdminMembershipCardsPage() {
                 onClick={handleSelectAllRegistered}
                 className="h-8 text-xs"
               >
-                Select All
+                Select All Approved
               </Button>
             </div>
           </CardHeader>
@@ -258,8 +318,24 @@ export default function AdminMembershipCardsPage() {
               selectedIds={selectedIds}
               onToggleSelect={handleToggleSelect}
               onToggleSelectAllVisible={handleToggleSelectAllVisible}
-              onPreviewCard={setPreviewCard}
-              onPrintSingle={(card) => triggerPrintFor([card])}
+              onPreviewCard={(card) => {
+                if (card.approvalStatus !== "approved") {
+                  setStatusNotice(
+                    `${card.memberName} is ${card.approvalStatus}; only approved members can be issued official ID cards.`
+                  );
+                  return;
+                }
+                setPreviewCard(card);
+              }}
+              onPrintSingle={(card) => {
+                if (card.approvalStatus !== "approved") {
+                  setStatusNotice(
+                    `${card.memberName} is ${card.approvalStatus}; only approved members can print official ID cards.`
+                  );
+                  return;
+                }
+                triggerPrintFor([card]);
+              }}
             />
           </CardContent>
         </Card>

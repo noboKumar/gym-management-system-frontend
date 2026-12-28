@@ -1,5 +1,8 @@
 import type { MembershipStatus, PaymentStatus } from "@/types";
-import type { CardGenerationStatus } from "@/types/membership-card";
+import type {
+  CardGenerationStatus,
+  MemberApprovalStatus,
+} from "@/types/membership-card";
 
 export interface BDMemberRecord {
   id: string;
@@ -23,6 +26,7 @@ export interface BDMemberRecord {
   validUntil: string;
   graceDaysRemaining: number;
   lastAttendance: string;
+  approvalStatus: MemberApprovalStatus;
   membershipStatus: MembershipStatus;
   paymentStatus: PaymentStatus;
   remainingPtSessions: number;
@@ -56,6 +60,7 @@ export const MOCK_BD_MEMBERS: BDMemberRecord[] = [
     validUntil: "2026-12-28",
     graceDaysRemaining: 0,
     lastAttendance: "2026-12-27 · 07:15 AM",
+    approvalStatus: "approved",
     membershipStatus: "active",
     paymentStatus: "partially_paid",
     remainingPtSessions: 2,
@@ -87,6 +92,7 @@ export const MOCK_BD_MEMBERS: BDMemberRecord[] = [
     validUntil: "2026-12-30",
     graceDaysRemaining: 0,
     lastAttendance: "2026-12-28 · 08:10 AM",
+    approvalStatus: "approved",
     membershipStatus: "active",
     paymentStatus: "paid",
     remainingPtSessions: 4,
@@ -117,6 +123,7 @@ export const MOCK_BD_MEMBERS: BDMemberRecord[] = [
     validUntil: "2027-01-03",
     graceDaysRemaining: 0,
     lastAttendance: "2026-12-26 · 06:40 PM",
+    approvalStatus: "approved",
     membershipStatus: "active",
     paymentStatus: "partially_paid",
     remainingPtSessions: 0,
@@ -146,6 +153,7 @@ export const MOCK_BD_MEMBERS: BDMemberRecord[] = [
     validUntil: "2026-12-20",
     graceDaysRemaining: 2,
     lastAttendance: "2026-12-22 · 07:50 PM",
+    approvalStatus: "approved",
     membershipStatus: "expired",
     paymentStatus: "overdue",
     remainingPtSessions: 0,
@@ -177,6 +185,7 @@ export const MOCK_BD_MEMBERS: BDMemberRecord[] = [
     validUntil: "2027-01-10",
     graceDaysRemaining: 0,
     lastAttendance: "2026-12-15 · 05:30 PM",
+    approvalStatus: "approved",
     membershipStatus: "frozen",
     paymentStatus: "paid",
     remainingPtSessions: 1,
@@ -204,6 +213,7 @@ export const MOCK_BD_MEMBERS: BDMemberRecord[] = [
     validUntil: "2027-01-28",
     graceDaysRemaining: 0,
     lastAttendance: "Never",
+    approvalStatus: "pending",
     membershipStatus: "pending",
     paymentStatus: "unpaid",
     remainingPtSessions: 0,

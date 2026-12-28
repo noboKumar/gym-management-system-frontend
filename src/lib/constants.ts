@@ -21,6 +21,7 @@ export const ROUTES = {
   member: {
     dashboard: "/member/dashboard",
     membership: "/member/dashboard#membership",
+    idCard: "/member/id-card",
     attendance: "/member/dashboard#attendance",
     payments: "/member/dashboard#payments",
     ptSessions: "/member/dashboard#trainer",
