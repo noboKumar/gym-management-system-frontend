@@ -26,7 +26,7 @@ export function PublicFooter() {
           {/* Brand & Newsletter */}
           <div className="space-y-4 lg:col-span-5">
             <div className="flex items-center gap-2.5 text-white">
-              <span className="flex h-8 w-8 items-center justify-center bg-orange-500 text-zinc-950">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-zinc-950">
                 <Dumbbell className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="font-heading text-base font-bold tracking-wider uppercase">

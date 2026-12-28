@@ -31,7 +31,7 @@ export function FacilitiesSection() {
               <article
                 key={facility.id}
                 className={cn(
-                  "group relative overflow-hidden bg-zinc-950",
+                  "group relative overflow-hidden rounded-xl bg-zinc-950",
                   isFeatured
                     ? "md:col-span-7 aspect-[16/10]"
                     : "md:col-span-5 aspect-[16/10]"

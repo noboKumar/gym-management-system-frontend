@@ -12,7 +12,7 @@ export function AboutSection() {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
           {/* Editorial image composition */}
           <div className="relative lg:col-span-6">
-            <div className="relative aspect-[4/5] overflow-hidden bg-zinc-900">
+            <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-zinc-900">
               <Image
                 src="https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=1200&q=85"
                 alt="Athlete training with heavy dumbbells at Iron House Fitness"

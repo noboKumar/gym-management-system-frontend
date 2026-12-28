@@ -100,7 +100,7 @@ export function GalleryLightbox({
           type="button"
           onClick={onClose}
           aria-label="Close gallery lightbox"
-          className="flex h-10 w-10 items-center justify-center border border-zinc-800 bg-zinc-900/80 text-zinc-200 transition-colors hover:border-zinc-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-200 transition-colors hover:border-zinc-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -115,12 +115,12 @@ export function GalleryLightbox({
           type="button"
           onClick={goPrev}
           aria-label="Previous image"
-          className="absolute left-0 z-10 hidden h-11 w-11 items-center justify-center border border-zinc-700/80 bg-zinc-950/80 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 sm:flex"
+          className="absolute left-0 z-10 hidden h-11 w-11 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-950/80 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 sm:flex"
         >
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        <div className="relative h-[62vh] w-full max-w-4xl overflow-hidden bg-zinc-900 sm:h-[70vh]">
+        <div className="relative h-[62vh] w-full max-w-4xl overflow-hidden rounded-xl bg-zinc-900 sm:h-[70vh]">
           <Image
             key={currentImage.id}
             src={currentImage.src}
@@ -136,7 +136,7 @@ export function GalleryLightbox({
           type="button"
           onClick={goNext}
           aria-label="Next image"
-          className="absolute right-0 z-10 hidden h-11 w-11 items-center justify-center border border-zinc-700/80 bg-zinc-950/80 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 sm:flex"
+          className="absolute right-0 z-10 hidden h-11 w-11 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-950/80 text-zinc-200 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 sm:flex"
         >
           <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -166,7 +166,7 @@ export function GalleryLightbox({
             type="button"
             onClick={goPrev}
             aria-label="Previous image"
-            className="flex h-9 flex-1 items-center justify-center gap-1 border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-200"
+            className="flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-200"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             Prev
@@ -175,7 +175,7 @@ export function GalleryLightbox({
             type="button"
             onClick={goNext}
             aria-label="Next image"
-            className="flex h-9 flex-1 items-center justify-center gap-1 border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-200"
+            className="flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-200"
           >
             Next
             <ChevronRight className="h-4 w-4" aria-hidden="true" />

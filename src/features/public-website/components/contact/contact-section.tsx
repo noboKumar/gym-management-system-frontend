@@ -76,12 +76,12 @@ export function ContactSection() {
             </div>
           </div>
 
-          <div className="border border-zinc-800 bg-zinc-900/30 p-6 sm:p-8 lg:col-span-7">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-6 sm:p-8 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-heading text-xl font-semibold tracking-wide text-white uppercase">
                 Send an Inquiry
               </h3>
-              <span className="border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400">
+              <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400">
                 Demo Validation Only
               </span>
             </div>
@@ -93,7 +93,7 @@ export function ContactSection() {
             {submitted ? (
               <div
                 role="status"
-                className="mt-6 flex items-start gap-3 border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300"
+                className="mt-6 flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300"
               >
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
@@ -161,7 +161,7 @@ export function ContactSection() {
                     id="contact-message"
                     rows={4}
                     placeholder="Tell us about your training goals or preferred tour time..."
-                    className="flex w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                    className="flex w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                     {...register("message")}
                   />
                 </FormField>

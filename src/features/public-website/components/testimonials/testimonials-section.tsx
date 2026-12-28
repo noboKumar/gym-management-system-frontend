@@ -54,7 +54,7 @@ export function TestimonialsSection() {
             </h2>
           </div>
 
-          <span className="inline-flex w-fit items-center border border-zinc-800 bg-zinc-900/80 px-2.5 py-1 text-[11px] font-medium text-zinc-400">
+          <span className="inline-flex w-fit items-center rounded-md border border-zinc-800 bg-zinc-900/80 px-2.5 py-1 text-[11px] font-medium text-zinc-400">
             Demo Member Reviews · Backend API Ready
           </span>
         </div>
@@ -63,7 +63,7 @@ export function TestimonialsSection() {
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="mt-14 border border-zinc-800 bg-zinc-900/30 p-6 sm:p-10 lg:p-14"
+          className="mt-14 rounded-xl border border-zinc-800 bg-zinc-900/30 p-6 sm:p-10 lg:p-14"
         >
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             {/* Quote & Member Metadata */}
@@ -158,7 +158,7 @@ export function TestimonialsSection() {
 
             {/* Editorial Portrait Preview */}
             <div className="hidden lg:col-span-4 lg:block">
-              <div className="relative aspect-[4/5] overflow-hidden border border-zinc-800 bg-zinc-900">
+              <div className="relative aspect-[4/5] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
                 <Image
                   src={activeReview.avatarUrl}
                   alt={activeReview.memberName}

@@ -100,7 +100,7 @@ export function LocationSection() {
 
           {/* Responsive Google Maps Embed */}
           <div className="lg:col-span-7">
-            <div className="relative aspect-[16/10] w-full overflow-hidden border border-zinc-800 bg-zinc-950">
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
               <iframe
                 title={`${gymConfig.name} Google Maps location`}
                 src={gymConfig.location.embedUrl}

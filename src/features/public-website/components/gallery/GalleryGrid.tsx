@@ -34,7 +34,7 @@ export function GalleryGrid({ images, onSelect }: GalleryGridProps) {
           onClick={() => onSelect(index)}
           aria-label={`Open ${image.title} in lightbox`}
           className={cn(
-            "group relative min-h-[240px] w-full overflow-hidden bg-zinc-900 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 lg:min-h-0",
+            "group relative min-h-[240px] w-full overflow-hidden rounded-xl bg-zinc-900 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 lg:min-h-0",
             getSpanClasses(image.span)
           )}
         >
@@ -52,7 +52,7 @@ export function GalleryGrid({ images, onSelect }: GalleryGridProps) {
           />
 
           <span
-            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center border border-zinc-700/80 bg-zinc-950/75 text-zinc-200 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-950/75 text-zinc-200 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
             aria-hidden="true"
           >
             <Expand className="h-3.5 w-3.5" />

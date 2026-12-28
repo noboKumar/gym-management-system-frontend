@@ -72,7 +72,7 @@ export function PublicNavbar() {
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
         >
-          <span className="flex h-8 w-8 items-center justify-center bg-orange-500 text-zinc-950">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-zinc-950">
             <Dumbbell className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="font-heading text-base font-bold tracking-wider uppercase sm:text-lg">
@@ -129,7 +129,7 @@ export function PublicNavbar() {
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
-          className="inline-flex h-9 w-9 items-center justify-center border border-zinc-800 text-zinc-200 transition-colors hover:bg-zinc-900 lg:hidden"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-800 text-zinc-200 transition-colors hover:bg-zinc-900 lg:hidden"
         >
           {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>

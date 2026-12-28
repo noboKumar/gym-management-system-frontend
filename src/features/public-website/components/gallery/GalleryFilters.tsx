@@ -29,7 +29,7 @@ export function GalleryFilters({
             aria-selected={isActive}
             onClick={() => onChange(filter.value)}
             className={cn(
-              "border px-4 py-1.5 text-xs font-semibold tracking-wider uppercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500",
+              "rounded-lg border px-4 py-1.5 text-xs font-semibold tracking-wider uppercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500",
               isActive
                 ? "border-orange-500 bg-orange-500 text-zinc-950"
                 : "border-zinc-800 bg-zinc-900/60 text-zinc-300 hover:border-zinc-600 hover:text-white"

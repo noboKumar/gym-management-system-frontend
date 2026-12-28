@@ -25,7 +25,7 @@ export function TrainersSection() {
         <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
           {MOCK_TRAINERS.map((trainer) => (
             <article key={trainer.id} className="group space-y-4">
-              <div className="relative aspect-[3/4] overflow-hidden bg-zinc-900">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-zinc-900">
                 <Image
                   src={trainer.imageUrl}
                   alt={trainer.name}
@@ -37,7 +37,7 @@ export function TrainersSection() {
                   className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-transparent to-transparent"
                   aria-hidden="true"
                 />
-                <span className="absolute right-4 top-4 border border-zinc-700/80 bg-zinc-950/80 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-200">
+                <span className="absolute right-4 top-4 rounded-md border border-zinc-700/80 bg-zinc-950/80 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-200">
                   {trainer.experience}
                 </span>
                 <div className="absolute inset-x-0 bottom-0 p-5">
@@ -58,7 +58,7 @@ export function TrainersSection() {
                 {trainer.certifications.map((cert) => (
                   <span
                     key={cert}
-                    className="border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300"
                   >
                     {cert}
                   </span>

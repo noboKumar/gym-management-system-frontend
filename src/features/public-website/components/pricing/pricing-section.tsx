@@ -32,7 +32,7 @@ export function PricingSection() {
             <div
               key={plan.id}
               className={cn(
-                "flex flex-col justify-between border p-8 transition-colors",
+                "flex flex-col justify-between rounded-xl border p-8 transition-colors",
                 plan.highlighted
                   ? "border-orange-500 bg-zinc-950"
                   : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
@@ -44,7 +44,7 @@ export function PricingSection() {
                     {plan.name}
                   </h3>
                   {plan.highlighted ? (
-                    <span className="bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-zinc-950 uppercase">
+                    <span className="rounded-md bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-zinc-950 uppercase">
                       Recommended
                     </span>
                   ) : null}
