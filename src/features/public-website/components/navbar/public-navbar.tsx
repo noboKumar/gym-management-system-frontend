@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { label: "Home", href: "#home", id: "home" },
   { label: "About", href: "#about", id: "about" },
   { label: "Facilities", href: "#facilities", id: "facilities" },
+  { label: "Gallery", href: "#gallery", id: "gallery" },
   { label: "Trainers", href: "#trainers", id: "trainers" },
   { label: "Membership", href: "#membership", id: "membership" },
   { label: "Location", href: "#location", id: "location" },

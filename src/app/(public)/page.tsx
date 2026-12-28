@@ -2,6 +2,7 @@ import { AboutSection } from "@/features/public-website/components/about/about-s
 import { ContactSection } from "@/features/public-website/components/contact/contact-section";
 import { FacilitiesSection } from "@/features/public-website/components/facilities/facilities-section";
 import { PublicFooter } from "@/features/public-website/components/footer/public-footer";
+import { GymGallery } from "@/features/public-website/components/gallery/GymGallery";
 import { HeroCarousel } from "@/features/public-website/components/hero-carousel/hero-carousel";
 import { LocationSection } from "@/features/public-website/components/location/location-section";
 import { PublicNavbar } from "@/features/public-website/components/navbar/public-navbar";
@@ -19,6 +20,7 @@ export default function PublicHomePage() {
         <AnimatedStatsSection />
         <AboutSection />
         <FacilitiesSection />
+        <GymGallery />
         <TrainersSection />
         <PricingSection />
         <TestimonialsSection />
