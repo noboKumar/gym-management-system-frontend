@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useLanguage } from "@/components/providers/language-provider";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { NavGroup, NavItem } from "@/config/navigation";
+import { getNavLabel } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 
 function isItemActive(pathname: string, href: string, rootHref: string): boolean {
@@ -25,11 +27,13 @@ function SidebarNavItem({
   item,
   isActive,
   isCollapsed,
+  label,
   onNavigate,
 }: {
   item: NavItem;
   isActive: boolean;
   isCollapsed: boolean;
+  label: string;
   onNavigate?: () => void;
 }) {
   const Icon = item.icon;
@@ -56,7 +60,7 @@ function SidebarNavItem({
         )}
         aria-hidden="true"
       />
-      {!isCollapsed ? <span className="truncate">{item.title}</span> : null}
+      {!isCollapsed ? <span className="truncate">{label}</span> : null}
     </Link>
   );
 
@@ -67,7 +71,7 @@ function SidebarNavItem({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-      <TooltipContent side="right">{item.title}</TooltipContent>
+      <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -86,6 +90,7 @@ export function SidebarNavigation({
   onNavigate,
 }: SidebarNavigationProps) {
   const pathname = usePathname();
+  const { locale } = useLanguage();
 
   return (
     <nav
@@ -106,6 +111,7 @@ export function SidebarNavigation({
               <SidebarNavItem
                 key={item.href}
                 item={item}
+                label={getNavLabel(item.title, locale)}
                 isActive={isItemActive(pathname, item.href, rootHref)}
                 isCollapsed={isCollapsed}
                 onNavigate={onNavigate}

@@ -4,6 +4,7 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/features/auth/hooks/use-auth";
+import { LanguageProvider } from "./language-provider";
 
 type Theme = "light" | "dark";
 
@@ -103,9 +104,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <ThemeContext.Provider value={themeValue}>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
+          </AuthProvider>
+        </LanguageProvider>
       </QueryClientProvider>
     </ThemeContext.Provider>
   );

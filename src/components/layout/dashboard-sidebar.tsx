@@ -155,7 +155,7 @@ export function DashboardSidebar({
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 ease-out lg:block",
+          "hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 ease-out lg:block print:hidden",
           isCollapsed ? "w-[60px]" : "w-60"
         )}
       >

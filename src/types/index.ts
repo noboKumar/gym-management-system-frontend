@@ -1,13 +1,41 @@
 export type StatusVariant =
   | "active"
-  | "inactive"
+  | "expired"
+  | "frozen"
   | "pending"
-  | "overdue"
+  | "suspended"
+  | "inactive"
   | "paid"
+  | "partially_paid"
+  | "unpaid"
+  | "overdue"
+  | "refunded"
   | "expiring"
   | "maintenance"
   | "operational"
   | "cancelled";
+
+export type MembershipStatus =
+  | "active"
+  | "expired"
+  | "frozen"
+  | "pending"
+  | "suspended";
+
+export type PaymentStatus =
+  | "paid"
+  | "partially_paid"
+  | "unpaid"
+  | "overdue"
+  | "refunded";
+
+export type BDMethod =
+  | "Cash"
+  | "bKash"
+  | "Nagad"
+  | "Rocket"
+  | "Bank Transfer"
+  | "Card";
 
 export interface PaginatedResponse<T> {
   items: T[];

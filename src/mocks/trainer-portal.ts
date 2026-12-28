@@ -1,11 +1,19 @@
 import type { StatusVariant } from "@/types";
 
+export type TrainerCompensationModel =
+  | "Monthly Salary"
+  | "Per-Session"
+  | "Commission-Based";
+
 export interface TrainerAssignedMember {
   id: string;
+  memberId: string;
   name: string;
+  phone: string;
   plan: string;
   primaryGoal: string;
   sessionsCompleted: number;
+  remainingPtSessions: number;
   lastSessionDate: string;
   status: Extract<StatusVariant, "active" | "expiring">;
 }
@@ -23,9 +31,10 @@ export interface TrainingSession {
 export interface TrainerPayoutRecord {
   id: string;
   period: string;
+  compensationModel: TrainerCompensationModel;
   sessionsCount: number;
-  baseRetainer: number;
-  sessionBonus: number;
+  baseSalary: number;
+  sessionCommission: number;
   totalAmount: number;
   paidAt: string;
   status: Extract<StatusVariant, "paid" | "pending">;
@@ -35,103 +44,86 @@ export const MOCK_TRAINER_OVERVIEW = {
   assignedMembersCount: 14,
   todaysSessionsCount: 4,
   upcomingSessionsCount: 9,
-  completedThisMonth: 42,
-  monthlyCompensation: 5480,
-  nextPayoutDate: "2027-01-01",
+  completedThisMonth: 38,
+  compensationModel: "Monthly Salary + Commission" as const,
+  monthlyCompensation: 32500,
+  nextPayoutDate: "2027-01-05",
 };
 
 export const MOCK_TRAINER_ASSIGNED_MEMBERS: TrainerAssignedMember[] = [
   {
     id: "tm_01",
-    name: "Elena Rostova",
-    plan: "Premium",
-    primaryGoal: "Deadlift 315 lb target",
-    sessionsCompleted: 18,
-    lastSessionDate: "2026-12-26",
+    memberId: "MEM-000124",
+    name: "Arif Rahman",
+    phone: "01712345678",
+    plan: "Quarterly Standard",
+    primaryGoal: "Fat loss & strength base",
+    sessionsCompleted: 10,
+    remainingPtSessions: 2,
+    lastSessionDate: "2026-12-27",
     status: "active",
   },
   {
     id: "tm_02",
-    name: "Devon Brooks",
-    plan: "Premium",
-    primaryGoal: "Hypertrophy & upper-body strength",
-    sessionsCompleted: 11,
-    lastSessionDate: "2026-12-25",
+    memberId: "MEM-000125",
+    name: "Nusrat Jahan",
+    phone: "01819876543",
+    plan: "6-Month Pro + PT",
+    primaryGoal: "Core strength & mobility",
+    sessionsCompleted: 8,
+    remainingPtSessions: 4,
+    lastSessionDate: "2026-12-28",
     status: "active",
   },
   {
     id: "tm_03",
-    name: "Amara Okafor",
-    plan: "Standard + PT",
-    primaryGoal: "Athletic conditioning & 5K pace",
-    sessionsCompleted: 9,
-    lastSessionDate: "2026-12-23",
+    memberId: "MEM-000126",
+    name: "Tanvir Hasan",
+    phone: "01911224455",
+    plan: "Monthly Basic",
+    primaryGoal: "Muscle hypertrophy",
+    sessionsCompleted: 6,
+    remainingPtSessions: 0,
+    lastSessionDate: "2026-12-26",
     status: "expiring",
-  },
-  {
-    id: "tm_04",
-    name: "Lucas Meyer",
-    plan: "Premium",
-    primaryGoal: "Post-rehab squat mechanics",
-    sessionsCompleted: 14,
-    lastSessionDate: "2026-12-22",
-    status: "active",
   },
 ];
 
 export const MOCK_TRAINER_SESSIONS: TrainingSession[] = [
   {
     id: "ses_01",
-    memberName: "Devon Brooks",
+    memberName: "Arif Rahman (01712345678)",
     focus: "Upper Body Push / Bench Progression",
     dateLabel: "Today",
-    timeSlot: "2:00 PM – 3:00 PM",
-    location: "Platform 3",
+    timeSlot: "6:30 PM – 7:30 PM",
+    location: "Strength Floor",
     bucket: "today",
   },
   {
     id: "ses_02",
-    memberName: "Lucas Meyer",
-    focus: "Squat Tempo & Hip Mobility",
+    memberName: "Nusrat Jahan (01819876543)",
+    focus: "Deadlift Form & Core Stability",
     dateLabel: "Today",
-    timeSlot: "4:30 PM – 5:30 PM",
+    timeSlot: "8:00 PM – 9:00 PM",
     location: "Coaching Bay 1",
     bucket: "today",
   },
   {
     id: "ses_03",
-    memberName: "Elena Rostova",
-    focus: "Deadlift Heavy Singles",
+    memberName: "Tanvir Hasan (01911224455)",
+    focus: "Lower Body Squat Block",
     dateLabel: "Tue, Dec 29",
-    timeSlot: "6:00 PM – 7:00 PM",
-    location: "Platform 1",
+    timeSlot: "7:00 PM – 8:00 PM",
+    location: "Platform 2",
     bucket: "upcoming",
   },
   {
     id: "ses_04",
-    memberName: "Amara Okafor",
-    focus: "Sled Conditioning & Core",
-    dateLabel: "Wed, Dec 30",
-    timeSlot: "7:30 AM – 8:30 AM",
-    location: "Functional Turf",
-    bucket: "upcoming",
-  },
-  {
-    id: "ses_05",
-    memberName: "Elena Rostova",
+    memberName: "Nusrat Jahan (01819876543)",
     focus: "Barbell Technique Check-In",
-    dateLabel: "Sat, Dec 26",
-    timeSlot: "6:00 PM – 7:00 PM",
-    location: "Coaching Bay 2",
-    bucket: "completed",
-  },
-  {
-    id: "ses_06",
-    memberName: "Devon Brooks",
-    focus: "Hypertrophy Pull Block",
-    dateLabel: "Fri, Dec 25",
-    timeSlot: "10:00 AM – 11:00 AM",
-    location: "Strength Floor",
+    dateLabel: "Sun, Dec 27",
+    timeSlot: "8:10 AM – 9:10 AM",
+    location: "Coaching Bay 1",
     bucket: "completed",
   },
 ];
@@ -139,32 +131,35 @@ export const MOCK_TRAINER_SESSIONS: TrainingSession[] = [
 export const MOCK_TRAINER_PAYOUTS: TrainerPayoutRecord[] = [
   {
     id: "tp_01",
-    period: "Dec 16 – Dec 31, 2026",
-    sessionsCount: 22,
-    baseRetainer: 1600,
-    sessionBonus: 1210,
-    totalAmount: 2810,
-    paidAt: "2027-01-01",
+    period: "December 2026",
+    compensationModel: "Monthly Salary",
+    sessionsCount: 38,
+    baseSalary: 20000,
+    sessionCommission: 12500,
+    totalAmount: 32500,
+    paidAt: "2027-01-05",
     status: "pending",
   },
   {
     id: "tp_02",
-    period: "Dec 01 – Dec 15, 2026",
-    sessionsCount: 20,
-    baseRetainer: 1600,
-    sessionBonus: 1070,
-    totalAmount: 2670,
-    paidAt: "2026-12-16",
+    period: "November 2026",
+    compensationModel: "Monthly Salary",
+    sessionsCount: 34,
+    baseSalary: 20000,
+    sessionCommission: 10800,
+    totalAmount: 30800,
+    paidAt: "2026-12-05",
     status: "paid",
   },
   {
     id: "tp_03",
-    period: "Nov 16 – Nov 30, 2026",
-    sessionsCount: 21,
-    baseRetainer: 1600,
-    sessionBonus: 1145,
-    totalAmount: 2745,
-    paidAt: "2026-12-01",
+    period: "October 2026",
+    compensationModel: "Per-Session",
+    sessionsCount: 40,
+    baseSalary: 18000,
+    sessionCommission: 12000,
+    totalAmount: 30000,
+    paidAt: "2026-11-05",
     status: "paid",
   },
 ];

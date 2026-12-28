@@ -16,35 +16,38 @@ export interface TenantThemeConfig {
   brandTagline: string;
   tenantSlug: string;
   supportEmail: string;
-  currency: string;
+  currency: "BDT";
+  logoUrl?: string;
+  cardAccentColor: string;
   heroHeadline: string;
   heroSubheadline: string;
   contact: GymContactInfo;
 }
 
 /**
- * Centralized gym branding & public website configuration.
+ * Centralized gym branding & public website configuration (Bangladesh Market).
  * Structured so future multi-tenant resolution can hydrate these values per gym.
  */
 export const siteConfig: TenantThemeConfig = {
   brandName: "IRON HOUSE FITNESS",
   shortName: "Iron House",
-  brandTagline: "Strength & Conditioning Club",
-  tenantSlug: "iron-house-fitness",
-  supportEmail: "hello@ironhousefitness.example",
-  currency: "USD",
+  brandTagline: "Strength & Conditioning Club · Dhaka",
+  tenantSlug: "iron-house-fitness-bd",
+  supportEmail: "hello@ironhousefitness.bd",
+  currency: "BDT",
+  cardAccentColor: "#84cc16",
   heroHeadline: "BUILD YOUR STRONGER SELF.",
   heroSubheadline:
     "Train smarter. Get stronger. Become the best version of yourself with expert coaching and a community that pushes you forward.",
   contact: {
-    address: "742 Mercer Industrial Way, Suite 100",
-    cityStateZip: "Austin, TX 78704",
-    phone: "(512) 555-0194",
-    email: "hello@ironhousefitness.example",
+    address: "House 42, Road 11, Banani",
+    cityStateZip: "Dhaka 1213, Bangladesh",
+    phone: "01712-345678",
+    email: "hello@ironhousefitness.bd",
     hours: {
-      weekdays: "5:00 AM - 11:00 PM",
-      saturday: "6:00 AM - 9:00 PM",
-      sunday: "7:00 AM - 7:00 PM",
+      weekdays: "6:00 AM - 11:00 PM",
+      saturday: "6:00 AM - 11:00 PM",
+      sunday: "7:00 AM - 10:00 PM",
     },
   },
 };

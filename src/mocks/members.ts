@@ -1,4 +1,4 @@
-import type { StatusVariant } from "@/types";
+import type { BDMethod, MembershipStatus, PaymentStatus, StatusVariant } from "@/types";
 
 export interface JoinRequestItem {
   id: string;
@@ -13,20 +13,23 @@ export interface JoinRequestItem {
 export interface MemberPortalOverview {
   memberId: string;
   name: string;
-  email: string;
+  phone: string;
+  email?: string;
   planName: string;
-  membershipStatus: Extract<StatusVariant, "active" | "expiring">;
+  membershipStatus: MembershipStatus;
+  paymentStatus: PaymentStatus;
   memberSince: string;
   expiryDate: string;
-  monthlyFee: number;
+  packagePrice: number;
+  paidAmount: number;
   outstandingBalance: number;
-  nextBillingDate: string;
-  autoRenew: boolean;
+  remainingPtSessions: number;
+  qrCodeValue: string;
   assignedTrainer: {
     name: string;
     specialty: string;
     nextSession: string;
-    email: string;
+    phone: string;
   };
 }
 
@@ -35,78 +38,75 @@ export interface MemberPaymentRecord {
   invoiceNumber: string;
   description: string;
   amount: number;
-  method: "Card" | "ACH";
+  method: BDMethod;
+  transactionRef?: string;
   paidAt: string;
-  status: Extract<StatusVariant, "paid" | "pending" | "overdue">;
+  status: PaymentStatus;
 }
 
 export const MOCK_USER_JOIN_REQUESTS: JoinRequestItem[] = [
   {
-    id: "req_204",
-    planName: "Standard",
+    id: "REQ-204",
+    planName: "Quarterly Standard",
     preferredStartDate: "2027-01-04",
     goal: "Strength & conditioning 4x/week",
     submittedAt: "2026-12-26",
     status: "pending",
-    notes: "Awaiting front-desk onboarding tour confirmation.",
+    notes: "Front desk will call 01711-000111 to confirm walk-in orientation.",
   },
 ];
 
 export const MOCK_MEMBER_PORTAL: MemberPortalOverview = {
-  memberId: "IHF-1041",
-  name: "Elena Rostova",
-  email: "elena.rostova@example.com",
-  planName: "Premium",
+  memberId: "MEM-000124",
+  name: "Arif Rahman",
+  phone: "01712345678",
+  email: "arif.rahman@example.bd",
+  planName: "Quarterly Standard",
   membershipStatus: "active",
-  memberSince: "2025-10-14",
-  expiryDate: "2027-01-26",
-  monthlyFee: 179,
-  outstandingBalance: 0,
-  nextBillingDate: "2027-01-26",
-  autoRenew: true,
+  paymentStatus: "partially_paid",
+  memberSince: "2026-09-18",
+  expiryDate: "2026-12-28",
+  packagePrice: 3000,
+  paidAmount: 2000,
+  outstandingBalance: 1000,
+  remainingPtSessions: 2,
+  qrCodeValue: "IHF:MEM-000124",
   assignedTrainer: {
-    name: "Maya Lin",
-    specialty: "Powerlifting & Barbell Mechanics",
-    nextSession: "Tue, Dec 29 · 6:00 PM",
-    email: "maya.lin@ironhouse.example",
+    name: "Mehedi Hasan",
+    specialty: "Strength & Body Recomposition",
+    nextSession: "Tue, Dec 29 · 6:30 PM",
+    phone: "01715-223344",
   },
 };
 
 export const MOCK_MEMBER_PAYMENTS: MemberPaymentRecord[] = [
   {
     id: "mp_01",
-    invoiceNumber: "INV-2026-0891",
-    description: "Premium Monthly Membership (Dec)",
-    amount: 179,
-    method: "Card",
-    paidAt: "2026-12-26",
-    status: "paid",
+    invoiceNumber: "RCP-2026-1040",
+    description: "Quarterly Standard (Partial Payment)",
+    amount: 2000,
+    method: "Cash",
+    paidAt: "2026-12-27",
+    status: "partially_paid",
   },
   {
     id: "mp_02",
-    invoiceNumber: "INV-2026-0762",
-    description: "Premium Monthly Membership (Nov)",
-    amount: 179,
-    method: "Card",
-    paidAt: "2026-11-26",
+    invoiceNumber: "RCP-2026-0812",
+    description: "Monthly Basic Renewal (Nov)",
+    amount: 1500,
+    method: "bKash",
+    transactionRef: "BKX8819024",
+    paidAt: "2026-11-18",
     status: "paid",
   },
   {
     id: "mp_03",
-    invoiceNumber: "INV-2026-0641",
-    description: "Premium Monthly Membership (Oct)",
-    amount: 179,
-    method: "Card",
-    paidAt: "2026-10-26",
-    status: "paid",
-  },
-  {
-    id: "mp_04",
-    invoiceNumber: "INV-2026-0519",
-    description: "InBody Assessment & Gear Bundle",
-    amount: 45,
-    method: "Card",
-    paidAt: "2026-10-15",
+    invoiceNumber: "RCP-2026-0610",
+    description: "Admission + First Month Fee",
+    amount: 2500,
+    method: "Nagad",
+    transactionRef: "NGD4410291",
+    paidAt: "2026-09-18",
     status: "paid",
   },
 ];

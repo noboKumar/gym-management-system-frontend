@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Menu, Moon, PanelLeft, Sun } from "lucide-react";
+import { Languages, Menu, Moon, PanelLeft, Sun } from "lucide-react";
 import { useTheme } from "@/components/providers/app-providers";
+import { useLanguage } from "@/components/providers/language-provider";
 import { SearchInput } from "@/components/shared/search-input";
 import { Button } from "@/components/ui/button";
 import { ROLE_NAVIGATION_MAP } from "@/config/navigation";
@@ -31,10 +32,11 @@ export function DashboardHeader({
   const toggleCollapsed = useSidebarStore((state) => state.toggleCollapsed);
   const setMobileOpen = useSidebarStore((state) => state.setMobileOpen);
   const { theme, toggleTheme } = useTheme();
+  const { locale, toggleLocale, t } = useLanguage();
   const navigation = ROLE_NAVIGATION_MAP[role];
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6 print:hidden">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           type="button"
@@ -70,10 +72,24 @@ export function DashboardHeader({
           <SearchInput
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder={searchPlaceholder}
+            placeholder={
+              locale === "bn" ? t.portal.searchPlaceholder : searchPlaceholder
+            }
             aria-label="Search portal"
           />
         </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={toggleLocale}
+          aria-label="Toggle language between English and Bangla"
+          className="h-8 gap-1.5 px-2.5 text-xs font-semibold"
+        >
+          <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{t.portal.switchLanguage}</span>
+        </Button>
 
         <Button
           type="button"

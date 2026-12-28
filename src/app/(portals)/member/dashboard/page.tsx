@@ -18,7 +18,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { AttendanceCheckInSection } from "@/features/portals/member/attendance-checkin-section";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { MemberDigitalCardAndPay } from "@/features/portals/member/member-digital-card";
+import { formatBDT, formatDate } from "@/lib/utils";
 import { MOCK_MEMBER_ATTENDANCE_SUMMARY } from "@/mocks/attendance";
 import {
   MOCK_MEMBER_PAYMENTS,
@@ -29,12 +30,13 @@ import {
 const paymentColumns: DataTableColumn<MemberPaymentRecord>[] = [
   {
     id: "invoice",
-    header: "Invoice",
+    header: "Receipt",
     cell: (row) => (
       <div>
         <p className="text-xs font-medium text-foreground">{row.description}</p>
         <p className="font-mono text-[11px] text-muted-foreground">
           {row.invoiceNumber}
+          {row.transactionRef ? ` · TrxID: ${row.transactionRef}` : ""}
         </p>
       </div>
     ),
@@ -51,7 +53,7 @@ const paymentColumns: DataTableColumn<MemberPaymentRecord>[] = [
     header: "Amount",
     cell: (row) => (
       <span className="text-xs font-medium tabular-nums text-foreground">
-        {formatCurrency(row.amount)}
+        {formatBDT(row.amount)}
       </span>
     ),
   },
@@ -81,8 +83,13 @@ export default function MemberDashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title={`Welcome back, ${member.name}`}
-        description={`Member ID ${member.memberId} · ${member.planName} Plan`}
-        actions={<StatusBadge status={member.membershipStatus} />}
+        description={`${member.memberId} · ${member.phone} · ${member.planName}`}
+        actions={
+          <div className="flex items-center gap-2">
+            <StatusBadge status={member.membershipStatus} />
+            <StatusBadge status={member.paymentStatus} />
+          </div>
+        }
       />
 
       <section
@@ -92,28 +99,31 @@ export default function MemberDashboardPage() {
         <StatCard
           label="Membership Plan"
           value={member.planName}
-          description={`Expires ${formatDate(member.expiryDate)}`}
+          description={`Valid until ${formatDate(member.expiryDate)}`}
           icon={ShieldCheck}
         />
         <StatCard
-          label="Outstanding Balance"
-          value={formatCurrency(member.outstandingBalance)}
-          description={`Monthly fee: ${formatCurrency(member.monthlyFee)}`}
+          label="Outstanding Due"
+          value={formatBDT(member.outstandingBalance)}
+          description={`Paid ${formatBDT(member.paidAmount)} of ${formatBDT(member.packagePrice)}`}
           icon={CreditCard}
         />
         <StatCard
           label="Visits This Month"
           value={`${attendance.visitsThisMonth} / ${attendance.monthlyGoal}`}
-          description={`Avg session: ${attendance.averageDurationMinutes} min`}
+          description={`Remaining PT sessions: ${member.remainingPtSessions}`}
           icon={ClipboardCheck}
         />
         <StatCard
           label="Active Streak"
           value={`${attendance.currentStreakDays} days`}
-          description="Keep your weekly cadence going"
+          description={`Avg session: ${attendance.averageDurationMinutes} min`}
           icon={Flame}
         />
       </section>
+
+      {/* Digital QR Card, Online Payment UI & Class Booking */}
+      <MemberDigitalCardAndPay member={member} />
 
       {/* Membership & Assigned Trainer */}
       <section
@@ -124,13 +134,17 @@ export default function MemberDashboardPage() {
           <CardHeader>
             <CardTitle>Membership Overview</CardTitle>
             <CardDescription>
-              Current plan, renewal schedule, and billing status
+              Validity, fee breakdown, and payment status
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
             <div className="flex justify-between border-b border-border py-2">
-              <span className="text-muted-foreground">Status</span>
+              <span className="text-muted-foreground">Membership Status</span>
               <StatusBadge status={member.membershipStatus} />
+            </div>
+            <div className="flex justify-between border-b border-border py-2">
+              <span className="text-muted-foreground">Payment Status</span>
+              <StatusBadge status={member.paymentStatus} />
             </div>
             <div className="flex justify-between border-b border-border py-2">
               <span className="text-muted-foreground">Member Since</span>
@@ -138,16 +152,10 @@ export default function MemberDashboardPage() {
                 {formatDate(member.memberSince)}
               </span>
             </div>
-            <div className="flex justify-between border-b border-border py-2">
-              <span className="text-muted-foreground">Expiry / Next Billing</span>
+            <div className="flex justify-between py-2">
+              <span className="text-muted-foreground">Valid Until</span>
               <span className="font-medium text-foreground">
                 {formatDate(member.expiryDate)}
-              </span>
-            </div>
-            <div className="flex justify-between py-2">
-              <span className="text-muted-foreground">Auto-Renew</span>
-              <span className="font-medium text-foreground">
-                {member.autoRenew ? "Enabled" : "Disabled"}
               </span>
             </div>
           </CardContent>
@@ -155,9 +163,9 @@ export default function MemberDashboardPage() {
 
         <Card id="trainer">
           <CardHeader>
-            <CardTitle>Assigned Trainer</CardTitle>
+            <CardTitle>Assigned Trainer &amp; PT Sessions</CardTitle>
             <CardDescription>
-              Your dedicated coach for programming and form reviews
+              {member.remainingPtSessions} personal training sessions remaining
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -172,15 +180,15 @@ export default function MemberDashboardPage() {
                 <p className="text-xs text-muted-foreground">
                   {member.assignedTrainer.specialty}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {member.assignedTrainer.email}
+                <p className="font-mono text-xs text-muted-foreground">
+                  {member.assignedTrainer.phone}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Calendar className="h-3.5 w-3.5 text-foreground" />
               <span>
-                Next scheduled session:{" "}
+                Next PT session:{" "}
                 <strong className="font-medium text-foreground">
                   {member.assignedTrainer.nextSession}
                 </strong>
@@ -199,7 +207,7 @@ export default function MemberDashboardPage() {
           <CardHeader>
             <CardTitle>Payment History</CardTitle>
             <CardDescription>
-              Recent membership invoices and fee settlements
+              Cash, bKash, and Nagad receipts
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -215,7 +223,7 @@ export default function MemberDashboardPage() {
           <CardHeader>
             <CardTitle>Profile Settings</CardTitle>
             <CardDescription>
-              Member contact and account summary
+              Member identification &amp; mobile number
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
@@ -224,8 +232,10 @@ export default function MemberDashboardPage() {
               <span className="font-medium text-foreground">{member.name}</span>
             </div>
             <div className="flex justify-between border-b border-border py-2">
-              <span className="text-muted-foreground">Email</span>
-              <span className="font-medium text-foreground">{member.email}</span>
+              <span className="text-muted-foreground">Mobile</span>
+              <span className="font-mono font-medium text-foreground">
+                {member.phone}
+              </span>
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Member ID</span>

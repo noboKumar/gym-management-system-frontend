@@ -115,9 +115,9 @@
 }
 
 @theme inline {
-  --font-heading: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
-  --font-body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-heading), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-body), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-body), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
   --color-background: var(--background);
@@ -203,5 +203,23 @@
 
   .animate-ken-burns {
     animation: none;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-cards-sheet {
+    display: block !important;
   }
 }

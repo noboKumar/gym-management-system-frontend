@@ -1,0 +1,103 @@
+import type { AppLocale } from "@/lib/utils";
+
+export const TRANSLATIONS = {
+  en: {
+    portal: {
+      adminTitle: "Admin Operations",
+      memberTitle: "Member Portal",
+      trainerTitle: "Trainer Portal",
+      userTitle: "User Portal",
+      switchLanguage: "বাংলা",
+      searchPlaceholder: "Search mobile, MEM ID, invoice...",
+    },
+    nav: {
+      Dashboard: "Dashboard",
+      Members: "Members",
+      "Membership Cards": "Membership Cards",
+      Memberships: "Memberships & Renewals",
+      Attendance: "Front Desk & QR Check-In",
+      Payments: "Payments & Receipts",
+      Trainers: "Trainers",
+      "Personal Training": "Personal Training",
+      Classes: "Classes",
+      Expenses: "Expenses & Accounts",
+      Inventory: "Supplement Shop",
+      Reports: "SMS & Reports",
+      Settings: "Settings",
+      "My Members": "My Members",
+      Schedule: "Schedule",
+      "PT Sessions": "PT Sessions",
+      Earnings: "Earnings",
+      "My Membership": "My Membership",
+      "Classes & Renewal": "Classes & Renewal",
+      Profile: "Profile",
+      Overview: "Overview",
+      "Membership Plans": "Membership Plans",
+      "Join Request": "Join Request",
+      "Contact Gym": "Contact Gym",
+    },
+    adminDashboard: {
+      title: "Admin Dashboard Overview",
+      subtitle:
+        "Daily collections, dues, attendance, and renewals for Iron House Fitness.",
+      quickActions: "Quick Front-Desk Actions",
+      registerMember: "Register Member",
+      collectPayment: "Collect Payment",
+      qrCheckIn: "QR Check-In",
+      renewMembership: "Renew Membership",
+      addExpense: "Add Expense",
+    },
+  },
+  bn: {
+    portal: {
+      adminTitle: "অ্যাডমিন প্যানেল",
+      memberTitle: "মেম্বার পোর্টাল",
+      trainerTitle: "ট্রেইনার পোর্টাল",
+      userTitle: "ইউজার পোর্টাল",
+      switchLanguage: "EN",
+      searchPlaceholder: "মোবাইল, মেম্বার আইডি বা রসিদ খুঁজুন...",
+    },
+    nav: {
+      Dashboard: "ড্যাশবোর্ড",
+      Members: "সদস্য তালিকা",
+      "Membership Cards": "মেম্বারশিপ কার্ড",
+      Memberships: "মেয়াদ ও নবায়ন",
+      Attendance: "ফ্রন্ট ডেস্ক ও QR চেক-ইন",
+      Payments: "পেমেন্ট ও রসিদ",
+      Trainers: "ট্রেইনার",
+      "Personal Training": "পার্সোনাল ট্রেনিং",
+      Classes: "ক্লাস",
+      Expenses: "খরচ ও হিসাব",
+      Inventory: "সাপ্লিমেন্ট শপ",
+      Reports: "SMS ও রিপোর্ট",
+      Settings: "সেটিংস",
+      "My Members": "আমার সদস্যরা",
+      Schedule: "সময়সূচী",
+      "PT Sessions": "পিটি সেশন",
+      Earnings: "আয় ও পেমেন্ট",
+      "My Membership": "আমার মেম্বারশিপ",
+      "Classes & Renewal": "ক্লাস ও নবায়ন",
+      Profile: "প্রোফাইল",
+      Overview: "সংক্ষিপ্ত বিবরণ",
+      "Membership Plans": "প্যাকেজ সমূহ",
+      "Join Request": "ভর্তির আবেদন",
+      "Contact Gym": "যোগাযোগ",
+    },
+    adminDashboard: {
+      title: "অ্যাডমিন ড্যাশবোর্ড",
+      subtitle:
+        "দৈনিক কালেকশন, বকেয়া, উপস্থিতি এবং নবায়নের সারসংক্ষেপ।",
+      quickActions: "দ্রুত ফ্রন্ট-ডেস্ক অ্যাকশন",
+      registerMember: "নতুন সদস্য ভর্তি",
+      collectPayment: "পেমেন্ট গ্রহণ",
+      qrCheckIn: "QR চেক-ইন",
+      renewMembership: "নবায়ন করুন",
+      addExpense: "খরচ যোগ করুন",
+    },
+  },
+} as const;
+
+export function getNavLabel(title: string, locale: AppLocale): string {
+  const dict = TRANSLATIONS[locale].nav as Record<string, string>;
+  return dict[title] ?? title;
+}

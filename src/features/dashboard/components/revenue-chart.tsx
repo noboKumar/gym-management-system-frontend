@@ -115,7 +115,7 @@ export function RevenueChart({ data }: RevenueChartProps) {
                 <YAxis
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(value: number) => `$${Math.round(value / 1000)}k`}
+                  tickFormatter={(value: number) => `৳${Math.round(value / 1000)}k`}
                   tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                 />
                 <Tooltip content={<CustomTooltip />} />

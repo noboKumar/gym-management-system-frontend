@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { TrainerScheduleSection } from "@/features/portals/trainer/schedule-section";
 import { DEMO_ACCOUNTS } from "@/lib/auth/auth-config";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatBDT, formatDate } from "@/lib/utils";
 import {
   MOCK_TRAINER_ASSIGNED_MEMBERS,
   MOCK_TRAINER_OVERVIEW,
@@ -28,23 +28,29 @@ const memberColumns: DataTableColumn<TrainerAssignedMember>[] = [
     cell: (row) => (
       <div>
         <p className="text-xs font-medium text-foreground">{row.name}</p>
-        <p className="text-[11px] text-muted-foreground">{row.plan}</p>
+        <p className="font-mono text-[11px] text-muted-foreground">
+          {row.memberId} · {row.phone}
+        </p>
       </div>
     ),
   },
   {
     id: "goal",
-    header: "Primary Goal",
+    header: "Goal & Plan",
     cell: (row) => (
-      <span className="text-xs text-muted-foreground">{row.primaryGoal}</span>
+      <div>
+        <p className="text-xs text-foreground">{row.primaryGoal}</p>
+        <p className="text-[11px] text-muted-foreground">{row.plan}</p>
+      </div>
     ),
   },
   {
     id: "sessions",
-    header: "Sessions",
+    header: "PT Sessions",
     cell: (row) => (
       <span className="text-xs tabular-nums text-foreground">
-        {row.sessionsCompleted}
+        {row.sessionsCompleted} done ·{" "}
+        <strong>{row.remainingPtSessions} left</strong>
       </span>
     ),
   },
@@ -74,17 +80,17 @@ const payoutColumns: DataTableColumn<TrainerPayoutRecord>[] = [
       <div>
         <p className="text-xs font-medium text-foreground">{row.period}</p>
         <p className="text-[11px] text-muted-foreground">
-          {row.sessionsCount} completed sessions
+          {row.compensationModel} · {row.sessionsCount} PT sessions
         </p>
       </div>
     ),
   },
   {
     id: "breakdown",
-    header: "Retainer / Bonus",
+    header: "Salary + Commission",
     cell: (row) => (
       <span className="text-xs tabular-nums text-muted-foreground">
-        {formatCurrency(row.baseRetainer)} + {formatCurrency(row.sessionBonus)}
+        {formatBDT(row.baseSalary)} + {formatBDT(row.sessionCommission)}
       </span>
     ),
   },
@@ -93,7 +99,7 @@ const payoutColumns: DataTableColumn<TrainerPayoutRecord>[] = [
     header: "Total",
     cell: (row) => (
       <span className="text-xs font-semibold tabular-nums text-foreground">
-        {formatCurrency(row.totalAmount)}
+        {formatBDT(row.totalAmount)}
       </span>
     ),
   },
@@ -114,7 +120,7 @@ export default function TrainerDashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title={`Welcome, Coach ${trainer.name}`}
-        description="Manage your assigned members, daily coaching schedule, and session payouts."
+        description={`${overview.compensationModel} · Manage assigned members, PT sessions, and payouts.`}
       />
 
       <section
@@ -124,7 +130,7 @@ export default function TrainerDashboardPage() {
         <StatCard
           label="Assigned Members"
           value={String(overview.assignedMembersCount)}
-          description="Active coaching roster"
+          description="Active PT & floor roster"
           icon={Users}
         />
         <StatCard
@@ -140,8 +146,8 @@ export default function TrainerDashboardPage() {
           icon={CheckCircle2}
         />
         <StatCard
-          label="Monthly Compensation"
-          value={formatCurrency(overview.monthlyCompensation)}
+          label="Monthly Earnings (BDT)"
+          value={formatBDT(overview.monthlyCompensation)}
           description={`Next payout: ${formatDate(overview.nextPayoutDate)}`}
           icon={Wallet}
         />
@@ -152,9 +158,9 @@ export default function TrainerDashboardPage() {
       <section id="members">
         <Card>
           <CardHeader>
-            <CardTitle>Assigned Members</CardTitle>
+            <CardTitle>Assigned Members &amp; Remaining PT Sessions</CardTitle>
             <CardDescription>
-              Roster of members currently under your coaching plan
+              Track member goals, completed sessions, and remaining PT credits
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -173,9 +179,9 @@ export default function TrainerDashboardPage() {
       >
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>Compensation & Payout History</CardTitle>
+            <CardTitle>Salary, Per-Session &amp; Commission History</CardTitle>
             <CardDescription>
-              Semi-monthly coaching retainer and session bonus settlements
+              Monthly salary plus PT session commissions in BDT
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -190,9 +196,7 @@ export default function TrainerDashboardPage() {
         <Card id="profile">
           <CardHeader>
             <CardTitle>Coach Profile Settings</CardTitle>
-            <CardDescription>
-              Trainer account summary
-            </CardDescription>
+            <CardDescription>Trainer account summary</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
             <div className="flex justify-between border-b border-border py-2">
@@ -206,9 +210,9 @@ export default function TrainerDashboardPage() {
               </span>
             </div>
             <div className="flex justify-between py-2">
-              <span className="text-muted-foreground">Title</span>
+              <span className="text-muted-foreground">Compensation</span>
               <span className="font-medium text-foreground">
-                {trainer.title}
+                {overview.compensationModel}
               </span>
             </div>
           </CardContent>

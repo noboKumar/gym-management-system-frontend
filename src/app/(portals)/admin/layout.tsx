@@ -9,8 +9,8 @@ export default function AdminPortalLayout({
       role="ADMIN"
       portalLabel="Admin Operations"
       rootHref={ROUTES.admin.dashboard}
-      profileHref={ROUTES.admin.profile}
-      searchPlaceholder="Search members, invoices..."
+      profileHref={ROUTES.admin.settings}
+      searchPlaceholder="Search mobile, MEM ID, invoice..."
     >
       {children}
     </DashboardShell>
