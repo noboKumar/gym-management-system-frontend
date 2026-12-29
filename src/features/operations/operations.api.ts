@@ -159,9 +159,16 @@ export interface AttendanceAnalyticsDto {
 }
 
 export interface QrScanResultDto {
-  action: "CHECK_IN" | "CHECK_OUT" | "REJECTED";
+  action:
+    | "CHECK_IN"
+    | "CHECK_OUT"
+    | "REJECTED"
+    | "COOLDOWN_ACTIVE"
+    | "CHECKOUT_CONFIRMATION_REQUIRED";
   session: AttendanceSessionDto;
   reason: string | null;
+  elapsedMinutes?: number;
+  minCheckoutCooldownMinutes?: number;
   member?: {
     id: string;
     memberCode: string;
@@ -301,8 +308,11 @@ export const operationsApi = {
   checkOut: (payload: { memberId?: string; notes?: string }) =>
     apiClient.post<AttendanceSessionDto>("/attendance/check-out", payload),
 
-  qrScan: (payload: { qrToken: string; notes?: string }) =>
-    apiClient.post<QrScanResultDto>("/attendance/scan", payload),
+  qrScan: (payload: {
+    qrToken: string;
+    confirmCheckout?: boolean;
+    notes?: string;
+  }) => apiClient.post<QrScanResultDto>("/attendance/scan", payload),
 
   listExpenses: (
     params?: { page?: number; limit?: number; category?: string },

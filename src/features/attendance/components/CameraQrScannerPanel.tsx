@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  CheckoutConfirmationCard,
+  type PendingCheckoutConfirmation,
+} from "@/features/attendance/components/CheckoutConfirmationCard";
+import {
   normalizeGymQrPayload,
   ScanLockController,
   type ScannerStatus,
@@ -91,13 +95,17 @@ export function CameraQrScannerPanel() {
   const [selectedCameraId, setSelectedCameraId] = React.useState<string>("");
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [lastResult, setLastResult] = React.useState<{
-    status: "success" | "error";
+    status: "success" | "warning" | "error";
     actionLabel: string;
     detail: string;
     timestamp?: string;
     durationMinutes?: number | null;
     member?: QrScanResultDto["member"];
   } | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] =
+    React.useState<PendingCheckoutConfirmation | null>(null);
+  const pendingTokenRef = React.useRef<string | null>(null);
+  const [isConfirmingCheckout, setIsConfirmingCheckout] = React.useState(false);
 
   const qrScanMutation = useQrScanMutation();
   const mutateAsyncRef = React.useRef(qrScanMutation.mutateAsync);
@@ -143,7 +151,9 @@ export function CameraQrScannerPanel() {
       videoRef.current.srcObject = null;
     }
     lockRef.current.reset();
+    pendingTokenRef.current = null;
     if (mountedRef.current) {
+      setPendingConfirmation(null);
       setFrameState("idle");
       setStatus("stopped");
     }
@@ -197,6 +207,11 @@ export function CameraQrScannerPanel() {
           return;
         }
 
+        // Ignore repeated detections of a member whose checkout confirmation is already open
+        if (pendingTokenRef.current === normalizedToken) {
+          return;
+        }
+
         if (mountedRef.current) {
           setFrameState("detected");
           setStatus("processing");
@@ -213,6 +228,34 @@ export function CameraQrScannerPanel() {
             actionLabel: "Check-In Denied",
             detail: res.reason ?? "Membership is not eligible for check-in.",
             member: res.member,
+          });
+        } else if (res.action === "COOLDOWN_ACTIVE") {
+          flashFrame("error");
+          playAttendanceBeep("error");
+          const cooldownMins = res.minCheckoutCooldownMinutes ?? 10;
+          // Suppress repeated scans of this token briefly so card held in front of camera doesn't spam
+          lockRef.current.suppressTokenFor(normalizedToken, 10_000);
+          setLastResult({
+            status: "warning",
+            actionLabel: "ALREADY CHECKED IN",
+            detail:
+              res.reason ??
+              `Already checked in. Checkout is available after ${cooldownMins} minutes.`,
+            timestamp: res.session.checkInAt,
+            member: res.member,
+          });
+        } else if (res.action === "CHECKOUT_CONFIRMATION_REQUIRED") {
+          flashFrame("detected");
+          pendingTokenRef.current = normalizedToken;
+          setPendingConfirmation({
+            qrToken: normalizedToken,
+            memberName: res.member?.fullName ?? "Member",
+            memberCode: res.member?.memberCode ?? "—",
+            phone: res.member?.phone,
+            photoUrl: res.member?.photoUrl,
+            checkInAt: res.session.checkInAt,
+            elapsedMinutes: res.elapsedMinutes ?? 0,
+            minCheckoutCooldownMinutes: res.minCheckoutCooldownMinutes ?? 10,
           });
         } else {
           flashFrame("success");
@@ -547,8 +590,56 @@ export function CameraQrScannerPanel() {
           ) : null}
         </div>
 
-        {/* Live Scan Result Panel */}
-        <div className="flex flex-col justify-center rounded-lg border bg-muted/20 p-4">
+        {/* Live Scan Result & Confirmation Panel */}
+        <div className="flex flex-col justify-center gap-3 rounded-lg border bg-muted/20 p-4">
+          {pendingConfirmation ? (
+            <CheckoutConfirmationCard
+              pending={pendingConfirmation}
+              isConfirming={isConfirmingCheckout}
+              onCancel={() => {
+                lockRef.current.suppressTokenFor(pendingConfirmation.qrToken, 5000);
+                pendingTokenRef.current = null;
+                setPendingConfirmation(null);
+              }}
+              onConfirm={async () => {
+                setIsConfirmingCheckout(true);
+                try {
+                  const res = await mutateAsyncRef.current({
+                    qrToken: pendingConfirmation.qrToken,
+                    confirmCheckout: true,
+                  });
+                  playAttendanceBeep("success");
+                  flashFrame("success");
+                  setLastResult({
+                    status: "success",
+                    actionLabel: "CHECKED OUT",
+                    detail: "Visit completed and recorded.",
+                    timestamp: res.session.checkOutAt ?? res.session.checkInAt,
+                    durationMinutes: res.session.durationMinutes,
+                    member: res.member,
+                  });
+                  pendingTokenRef.current = null;
+                  setPendingConfirmation(null);
+                } catch (err) {
+                  playAttendanceBeep("error");
+                  flashFrame("error");
+                  setLastResult({
+                    status: "error",
+                    actionLabel: "Checkout Failed",
+                    detail:
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to confirm checkout",
+                  });
+                  pendingTokenRef.current = null;
+                  setPendingConfirmation(null);
+                } finally {
+                  setIsConfirmingCheckout(false);
+                }
+              }}
+            />
+          ) : null}
+
           {lastResult ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -556,13 +647,21 @@ export function CameraQrScannerPanel() {
                   {lastResult.status === "success" ? (
                     <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                   ) : (
-                    <XCircle className="h-5 w-5 text-red-500" />
+                    <XCircle
+                      className={`h-5 w-5 ${
+                        lastResult.status === "warning"
+                          ? "text-amber-500"
+                          : "text-red-500"
+                      }`}
+                    />
                   )}
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-bold tracking-wide ${
                       lastResult.status === "success"
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : "bg-red-500/15 text-red-700 dark:text-red-300"
+                        : lastResult.status === "warning"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "bg-red-500/15 text-red-700 dark:text-red-300"
                     }`}
                   >
                     {lastResult.actionLabel}

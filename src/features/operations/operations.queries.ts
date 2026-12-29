@@ -121,11 +121,16 @@ export function useSelfCheckOutMutation() {
 export function useQrScanMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { qrToken: string; notes?: string }) =>
-      operationsApi.qrScan(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    mutationFn: (payload: {
+      qrToken: string;
+      confirmCheckout?: boolean;
+      notes?: string;
+    }) => operationsApi.qrScan(payload),
+    onSuccess: (data) => {
+      if (data.action === "CHECK_IN" || data.action === "CHECK_OUT") {
+        void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+        void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      }
     },
   });
 }

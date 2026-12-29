@@ -4,6 +4,11 @@ import * as React from "react";
 import { CheckCircle2, Focus, ScanBarcode, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  CheckoutConfirmationCard,
+  type PendingCheckoutConfirmation,
+} from "@/features/attendance/components/CheckoutConfirmationCard";
+import { normalizeGymQrPayload } from "@/features/attendance/utils/qr-scanner-logic";
 import { playAttendanceBeep } from "@/features/attendance/utils/sound";
 import type { QrScanResultDto } from "@/features/operations/operations.api";
 import { useQrScanMutation } from "@/features/operations/operations.queries";
@@ -16,11 +21,14 @@ export function HidScannerPanel() {
   const lastScanRef = React.useRef<{ token: string; at: number } | null>(null);
 
   const [lastResult, setLastResult] = React.useState<{
-    status: "success" | "error";
+    status: "success" | "warning" | "error";
     title: string;
     detail: string;
     member?: QrScanResultDto["member"];
   } | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] =
+    React.useState<PendingCheckoutConfirmation | null>(null);
+  const [isConfirmingCheckout, setIsConfirmingCheckout] = React.useState(false);
 
   const qrScanMutation = useQrScanMutation();
 
@@ -35,9 +43,23 @@ export function HidScannerPanel() {
   }, [scannerActive]);
 
   const processToken = async (rawToken: string) => {
-    const token = rawToken.trim();
+    const token = normalizeGymQrPayload(rawToken);
     setTokenInput("");
-    if (!token) return;
+    if (!rawToken.trim()) return;
+
+    if (!token) {
+      playAttendanceBeep("error");
+      setLastResult({
+        status: "error",
+        title: "Unrecognized QR Code / Barcode",
+        detail: "This code is not a valid Iron House Fitness member card QR.",
+      });
+      return;
+    }
+
+    if (pendingConfirmation?.qrToken === token) {
+      return;
+    }
 
     const now = Date.now();
     if (
@@ -58,6 +80,28 @@ export function HidScannerPanel() {
           title: "Check-In Denied",
           detail: res.reason ?? "Membership is not eligible for check-in.",
           member: res.member,
+        });
+      } else if (res.action === "COOLDOWN_ACTIVE") {
+        playAttendanceBeep("error");
+        const cooldownMins = res.minCheckoutCooldownMinutes ?? 10;
+        setLastResult({
+          status: "warning",
+          title: "Already Checked In",
+          detail:
+            res.reason ??
+            `Already checked in. Checkout is available after ${cooldownMins} minutes.`,
+          member: res.member,
+        });
+      } else if (res.action === "CHECKOUT_CONFIRMATION_REQUIRED") {
+        setPendingConfirmation({
+          qrToken: token,
+          memberName: res.member?.fullName ?? "Member",
+          memberCode: res.member?.memberCode ?? "—",
+          phone: res.member?.phone,
+          photoUrl: res.member?.photoUrl,
+          checkInAt: res.session.checkInAt,
+          elapsedMinutes: res.elapsedMinutes ?? 0,
+          minCheckoutCooldownMinutes: res.minCheckoutCooldownMinutes ?? 10,
         });
       } else {
         playAttendanceBeep("success");
@@ -162,18 +206,68 @@ export function HidScannerPanel() {
         </Button>
       </form>
 
+      {pendingConfirmation ? (
+        <CheckoutConfirmationCard
+          pending={pendingConfirmation}
+          isConfirming={isConfirmingCheckout}
+          onCancel={() => {
+            setPendingConfirmation(null);
+            if (scannerActive) setTimeout(() => inputRef.current?.focus(), 50);
+          }}
+          onConfirm={async () => {
+            setIsConfirmingCheckout(true);
+            try {
+              const res = await qrScanMutation.mutateAsync({
+                qrToken: pendingConfirmation.qrToken,
+                confirmCheckout: true,
+              });
+              playAttendanceBeep("success");
+              setLastResult({
+                status: "success",
+                title: "Checked Out Successfully",
+                detail: "Visit completed and recorded.",
+                member: res.member,
+              });
+              setPendingConfirmation(null);
+            } catch (err) {
+              playAttendanceBeep("error");
+              setLastResult({
+                status: "error",
+                title: "Checkout Failed",
+                detail:
+                  err instanceof Error
+                    ? err.message
+                    : "Failed to confirm checkout",
+              });
+              setPendingConfirmation(null);
+            } finally {
+              setIsConfirmingCheckout(false);
+              if (scannerActive) setTimeout(() => inputRef.current?.focus(), 50);
+            }
+          }}
+        />
+      ) : null}
+
       {lastResult ? (
         <div
           className={`flex items-start gap-3 rounded-lg border p-3 ${
             lastResult.status === "success"
               ? "border-emerald-500/30 bg-emerald-500/10"
-              : "border-red-500/30 bg-red-500/10"
+              : lastResult.status === "warning"
+                ? "border-amber-500/30 bg-amber-500/10"
+                : "border-red-500/30 bg-red-500/10"
           }`}
         >
           {lastResult.status === "success" ? (
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
           ) : (
-            <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+            <XCircle
+              className={`mt-0.5 h-5 w-5 shrink-0 ${
+                lastResult.status === "warning"
+                  ? "text-amber-500"
+                  : "text-red-500"
+              }`}
+            />
           )}
           <div className="space-y-1 text-xs">
             <p className="font-semibold text-foreground">{lastResult.title}</p>

@@ -29,6 +29,7 @@ export class ScanLockController {
   private lastCompletedAt = 0;
   private readonly sameTokenCooldownMs: number;
   private readonly globalCooldownMs: number;
+  private readonly tokenSuppressUntil = new Map<string, number>();
 
   constructor(options?: {
     sameTokenCooldownMs?: number;
@@ -45,6 +46,10 @@ export class ScanLockController {
     if (now - this.lastCompletedAt < this.globalCooldownMs) {
       return false;
     }
+    const suppressedUntil = this.tokenSuppressUntil.get(token);
+    if (suppressedUntil && now < suppressedUntil) {
+      return false;
+    }
     if (
       this.lastToken === token &&
       now - this.lastCompletedAt < this.sameTokenCooldownMs
@@ -53,6 +58,14 @@ export class ScanLockController {
     }
     this.locked = true;
     return true;
+  }
+
+  public suppressTokenFor(token: string, durationMs: number, now = Date.now()): void {
+    this.tokenSuppressUntil.set(token, now + durationMs);
+  }
+
+  public clearTokenSuppression(token: string): void {
+    this.tokenSuppressUntil.delete(token);
   }
 
   public release(token: string, now = Date.now()): void {
@@ -65,6 +78,7 @@ export class ScanLockController {
     this.locked = false;
     this.lastToken = null;
     this.lastCompletedAt = 0;
+    this.tokenSuppressUntil.clear();
   }
 
   public isLocked(): boolean {
