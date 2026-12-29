@@ -8,12 +8,14 @@ import {
   Camera,
   CheckCircle2,
   Clock,
+  Focus,
   Loader2,
   Lock,
   LogIn,
   LogOut,
   Maximize2,
   RefreshCw,
+  ScanBarcode,
   ScanLine,
   Users,
   XCircle,
@@ -65,13 +67,16 @@ interface KioskResultState {
 export function AttendanceKioskOverlay({
   open,
   onExited,
+  scannerMode = "camera",
   initialDeviceId,
 }: {
   open: boolean;
   onExited: () => void;
+  scannerMode?: "camera" | "hid";
   initialDeviceId?: string;
 }) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const hidInputRef = React.useRef<HTMLInputElement | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const controlsRef = React.useRef<IScannerControls | null>(null);
   const wakeLockRef = React.useRef<WakeLockSentinel | null>(null);
@@ -84,6 +89,8 @@ export function AttendanceKioskOverlay({
   const [clock, setClock] = React.useState(() => new Date());
   const [status, setStatus] = React.useState<ScannerStatus>("starting");
   const [cameraError, setCameraError] = React.useState<string | null>(null);
+  const [hidValue, setHidValue] = React.useState("");
+  const [hidFocused, setHidFocused] = React.useState(false);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [fullscreenLostWarning, setFullscreenLostWarning] = React.useState(false);
   const [result, setResult] = React.useState<KioskResultState | null>(null);
@@ -252,15 +259,20 @@ export function AttendanceKioskOverlay({
         });
       } finally {
         lockRef.current.release(token);
-        if (mountedRef.current && streamRef.current) {
-          const alive = streamRef.current
-            .getVideoTracks()
-            .some((t) => t.readyState === "live");
-          setStatus(alive ? "scanning" : "error");
+        if (mountedRef.current) {
+          if (scannerMode === "camera" && streamRef.current) {
+            const alive = streamRef.current
+              .getVideoTracks()
+              .some((t) => t.readyState === "live");
+            setStatus(alive ? "scanning" : "error");
+          } else if (scannerMode === "hid") {
+            setStatus("scanning");
+            setTimeout(() => hidInputRef.current?.focus(), 30);
+          }
         }
       }
     },
-    [showTimedResult]
+    [scannerMode, showTimedResult]
   );
 
   const startKioskCamera = React.useCallback(async () => {
@@ -346,7 +358,12 @@ export function AttendanceKioskOverlay({
     mountedRef.current = true;
     void requestWakeLock();
     const timer = setTimeout(() => {
-      void startKioskCamera();
+      if (scannerMode === "camera") {
+        void startKioskCamera();
+      } else {
+        setStatus("scanning");
+        hidInputRef.current?.focus();
+      }
     }, 0);
 
     const onFullscreenChange = () => {
@@ -362,18 +379,29 @@ export function AttendanceKioskOverlay({
     const onVisibilityChange = () => {
       if (!document.hidden && open) {
         void requestWakeLock();
-        const alive = streamRef.current
-          ?.getVideoTracks()
-          .some((t) => t.readyState === "live");
-        if (!alive) {
-          setCameraError("Camera stream stopped while device slept or tab hid.");
-          setStatus("error");
+        if (scannerMode === "camera") {
+          const alive = streamRef.current
+            ?.getVideoTracks()
+            .some((t) => t.readyState === "live");
+          if (!alive) {
+            setCameraError("Camera stream stopped while device slept or tab hid.");
+            setStatus("error");
+          }
+        } else if (!exitModalOpen) {
+          hidInputRef.current?.focus();
         }
+      }
+    };
+
+    const onWindowFocus = () => {
+      if (open && scannerMode === "hid" && !exitModalOpen) {
+        hidInputRef.current?.focus();
       }
     };
 
     document.addEventListener("fullscreenchange", onFullscreenChange);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", onWindowFocus);
 
     return () => {
       mountedRef.current = false;
@@ -381,10 +409,11 @@ export function AttendanceKioskOverlay({
       if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", onWindowFocus);
       stopCamera();
       void releaseWakeLock();
     };
-  }, [open, releaseWakeLock, requestWakeLock, startKioskCamera, stopCamera]);
+  }, [exitModalOpen, open, releaseWakeLock, requestWakeLock, scannerMode, startKioskCamera, stopCamera]);
 
   const handleVerifyExit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -480,30 +509,42 @@ export function AttendanceKioskOverlay({
 
       {/* Main Content */}
       <main className="grid flex-1 gap-6 overflow-y-auto p-6 lg:grid-cols-12">
-        {/* Left: Continuous Camera Preview */}
+        {/* Left: Continuous Scanner Area (Camera or HID) */}
         <div className="flex flex-col gap-4 lg:col-span-7">
           <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2.5">
             <div className="flex items-center gap-2.5">
               <span
                 className={`h-2.5 w-2.5 rounded-full ${
-                  status === "scanning"
-                    ? "bg-emerald-500 animate-pulse"
-                    : status === "processing"
+                  scannerMode === "hid"
+                    ? status === "processing"
                       ? "bg-orange-500 animate-ping"
-                      : "bg-red-500"
+                      : hidFocused
+                        ? "bg-emerald-500 animate-pulse"
+                        : "bg-amber-500"
+                    : status === "scanning"
+                      ? "bg-emerald-500 animate-pulse"
+                      : status === "processing"
+                        ? "bg-orange-500 animate-ping"
+                        : "bg-red-500"
                 }`}
               />
               <span className="font-mono text-xs font-semibold tracking-wider uppercase">
-                {status === "scanning"
-                  ? "SCANNING"
-                  : status === "processing"
+                {scannerMode === "hid"
+                  ? status === "processing"
                     ? "PROCESSING"
-                    : status === "starting"
-                      ? "STARTING"
-                      : "ERROR"}
+                    : hidFocused
+                      ? "HID SCANNER READY"
+                      : "SCANNER NOT READY"
+                  : status === "scanning"
+                    ? "SCANNING"
+                    : status === "processing"
+                      ? "PROCESSING"
+                      : status === "starting"
+                        ? "STARTING"
+                        : "ERROR"}
               </span>
             </div>
-            {status === "error" ? (
+            {scannerMode === "camera" && status === "error" ? (
               <Button
                 type="button"
                 size="sm"
@@ -513,60 +554,127 @@ export function AttendanceKioskOverlay({
                 Restart Camera
               </Button>
             ) : null}
+            {scannerMode === "hid" && !hidFocused ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-amber-700 bg-transparent text-amber-200 hover:bg-amber-950"
+                onClick={() => hidInputRef.current?.focus()}
+              >
+                <Focus className="mr-1.5 h-3.5 w-3.5" />
+                Click to Reconnect
+              </Button>
+            ) : null}
           </div>
 
-          <div className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-black">
-            <video
-              ref={videoRef}
-              muted
-              playsInline
-              className="h-full w-full object-cover"
-            />
+          {scannerMode === "camera" ? (
+            <div className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-black">
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                className="h-full w-full object-cover"
+              />
 
-            {status === "scanning" || status === "processing" ? (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <div className="relative h-60 w-60">
-                  <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-lg border-l-4 border-t-4 border-orange-500" />
-                  <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-lg border-r-4 border-t-4 border-orange-500" />
-                  <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-lg border-b-4 border-l-4 border-orange-500" />
-                  <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-lg border-b-4 border-r-4 border-orange-500" />
-                  {status === "scanning" ? (
-                    <div className="ihf-scan-line-anim absolute left-3 right-3 h-0.5 bg-orange-500 shadow-[0_0_10px_#f97316]" />
-                  ) : null}
+              {status === "scanning" || status === "processing" ? (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <div className="relative h-60 w-60">
+                    <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-lg border-l-4 border-t-4 border-orange-500" />
+                    <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-lg border-r-4 border-t-4 border-orange-500" />
+                    <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-lg border-b-4 border-l-4 border-orange-500" />
+                    <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-lg border-b-4 border-r-4 border-orange-500" />
+                    {status === "scanning" ? (
+                      <div className="ihf-scan-line-anim absolute left-3 right-3 h-0.5 bg-orange-500 shadow-[0_0_10px_#f97316]" />
+                    ) : null}
+                  </div>
+                  <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-zinc-950/80 px-4 py-1.5 text-xs font-medium text-zinc-200">
+                    {status === "processing" ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
+                        Processing scan...
+                      </>
+                    ) : (
+                      <>
+                        <ScanLine className="h-3.5 w-3.5 text-orange-400" />
+                        Present Member QR Card
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-zinc-950/80 px-4 py-1.5 text-xs font-medium text-zinc-200">
-                  {status === "processing" ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
-                      Processing scan...
-                    </>
-                  ) : (
-                    <>
-                      <ScanLine className="h-3.5 w-3.5 text-orange-400" />
-                      Present Member QR Card
-                    </>
-                  )}
+              ) : null}
+
+              {cameraError ? (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/90 p-6 text-center">
+                  <Camera className="mb-3 h-10 w-10 text-red-400" />
+                  <p className="text-sm font-semibold text-red-300">
+                    {cameraError}
+                  </p>
+                  <Button
+                    type="button"
+                    className="mt-4"
+                    onClick={() => void startKioskCamera()}
+                  >
+                    <RefreshCw className="mr-1.5 h-4 w-4" />
+                    Restart Camera
+                  </Button>
                 </div>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              onClick={() => {
+                if (!exitModalOpen) hidInputRef.current?.focus();
+              }}
+              className="flex min-h-[380px] flex-1 cursor-pointer flex-col items-center justify-center gap-6 rounded-xl border border-zinc-800 bg-zinc-900/60 p-8 text-center"
+            >
+              <div
+                className={`flex h-24 w-24 items-center justify-center rounded-2xl border-2 ${
+                  hidFocused
+                    ? "border-orange-500/60 bg-orange-500/10 text-orange-400"
+                    : "border-amber-500/60 bg-amber-500/10 text-amber-400"
+                }`}
+              >
+                <ScanBarcode className="h-12 w-12" />
               </div>
-            ) : null}
 
-            {cameraError ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/90 p-6 text-center">
-                <Camera className="mb-3 h-10 w-10 text-red-400" />
-                <p className="text-sm font-semibold text-red-300">
-                  {cameraError}
+              <div className="max-w-md space-y-2">
+                <h2 className="font-heading text-2xl font-bold tracking-wide text-white">
+                  {hidFocused
+                    ? "QR Scanner Machine Ready"
+                    : "Scanner not ready — click to reconnect"}
+                </h2>
+                <p className="text-sm text-zinc-400">
+                  {hidFocused
+                    ? "Scan any member's QR ID card using the USB or Bluetooth 2D scanner. Check-in and check-out will be recorded automatically."
+                    : "Input focus was lost. Click anywhere inside this area to resume capturing scanner input."}
                 </p>
-                <Button
-                  type="button"
-                  className="mt-4"
-                  onClick={() => void startKioskCamera()}
-                >
-                  <RefreshCw className="mr-1.5 h-4 w-4" />
-                  Restart Camera
-                </Button>
               </div>
-            ) : null}
-          </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const val = hidValue.trim();
+                  setHidValue("");
+                  if (val.length >= 6) {
+                    void handleDecoded(val);
+                  }
+                }}
+                className="w-full max-w-sm"
+              >
+                <Input
+                  ref={hidInputRef}
+                  value={hidValue}
+                  onFocus={() => setHidFocused(true)}
+                  onBlur={() => setHidFocused(false)}
+                  onChange={(e) => setHidValue(e.target.value)}
+                  placeholder="Listening for HID QR scanner..."
+                  aria-label="HID Kiosk Scanner Input"
+                  className="border-zinc-700 bg-zinc-950 text-center font-mono text-xs text-zinc-200"
+                />
+              </form>
+            </div>
+          )}
         </div>
 
         {/* Right: Live Stats + Scan Result */}

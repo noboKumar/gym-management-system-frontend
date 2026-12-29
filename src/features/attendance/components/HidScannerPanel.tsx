@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, Focus, ScanBarcode, XCircle } from "lucide-react";
+import { CheckCircle2, Focus, Maximize2, ScanBarcode, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AttendanceKioskOverlay } from "@/features/attendance/components/AttendanceKioskOverlay";
 import { normalizeGymQrPayload } from "@/features/attendance/utils/qr-scanner-logic";
 import { playAttendanceBeep } from "@/features/attendance/utils/sound";
 import type { QrScanResultDto } from "@/features/operations/operations.api";
@@ -22,6 +23,7 @@ export function HidScannerPanel() {
     detail: string;
     member?: QrScanResultDto["member"];
   } | null>(null);
+  const [kioskOpen, setKioskOpen] = React.useState(false);
 
   const qrScanMutation = useQrScanMutation();
 
@@ -154,14 +156,35 @@ export function HidScannerPanel() {
           </Button>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant={scannerActive ? "secondary" : "default"}
-          onClick={() => setScannerActive((prev) => !prev)}
-        >
-          {scannerActive ? "Pause Scanner Mode" : "Resume Scanner Mode"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={scannerActive ? "secondary" : "default"}
+            onClick={() => setScannerActive((prev) => !prev)}
+          >
+            {scannerActive ? "Pause Scanner Mode" : "Resume Scanner Mode"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setScannerActive(false);
+              if (
+                typeof document !== "undefined" &&
+                !document.fullscreenElement &&
+                document.documentElement.requestFullscreen
+              ) {
+                void document.documentElement.requestFullscreen().catch(() => {});
+              }
+              setKioskOpen(true);
+            }}
+          >
+            <Maximize2 className="mr-1.5 h-3.5 w-3.5" />
+            Start Kiosk Mode
+          </Button>
+        </div>
       </div>
 
       <form
@@ -235,6 +258,16 @@ export function HidScannerPanel() {
           <li>Scan any member&apos;s QR ID card — the scanner automatically types the token and presses Enter.</li>
         </ol>
       </div>
+
+      <AttendanceKioskOverlay
+        open={kioskOpen}
+        scannerMode="hid"
+        onExited={() => {
+          setKioskOpen(false);
+          setScannerActive(true);
+          setTimeout(() => inputRef.current?.focus(), 50);
+        }}
+      />
     </div>
   );
 }
