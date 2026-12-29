@@ -25,6 +25,16 @@ export function useMemberDashboardQuery(enabled = true) {
   });
 }
 
+export function useAcknowledgeWelcomeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => operationsApi.acknowledgeWelcome(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "member"] });
+    },
+  });
+}
+
 export function useLiveAttendanceQuery(enabled = true) {
   return useQuery({
     queryKey: ["attendance", "live"],

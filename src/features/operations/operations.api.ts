@@ -40,6 +40,8 @@ export interface TrainerDashboardDto {
 }
 
 export interface MemberDashboardDto {
+  gymName: string;
+  showWelcome: boolean;
   member: {
     id: string;
     memberCode: string;
@@ -158,6 +160,11 @@ export const operationsApi = {
 
   getMemberDashboard: (signal?: AbortSignal) =>
     apiClient.get<MemberDashboardDto>("/dashboard/member", { signal }),
+
+  acknowledgeWelcome: () =>
+    apiClient.post<{ acknowledged: boolean; welcomeAcknowledgedAt: string }>(
+      "/members/me/acknowledge-welcome"
+    ),
 
   listAttendance: (
     params?: { page?: number; limit?: number; state?: string; search?: string },

@@ -32,6 +32,7 @@ import {
 import { useMemberDashboardQuery } from "@/features/operations/operations.queries";
 import { AttendanceCheckInSection } from "@/features/portals/member/attendance-checkin-section";
 import { MemberDigitalCardAndPay } from "@/features/portals/member/member-digital-card";
+import { MemberWelcomeModal } from "@/features/portals/member/member-welcome-modal";
 import { ApiError } from "@/lib/api-client";
 import { formatBDT, formatDate } from "@/lib/utils";
 import type { StatusVariant } from "@/types";
@@ -177,6 +178,10 @@ export function MemberDashboardClient() {
 
   return (
     <div className="space-y-6">
+      <MemberWelcomeModal
+        open={Boolean(dashboard.showWelcome)}
+        gymName={dashboard.gymName || "IRON HOUSE FITNESS"}
+      />
       <PageHeader
         title={`Welcome back, ${member.fullName}`}
         description={`${member.memberCode} · ${currentMembership?.plan?.name ?? "No active plan"}`}
