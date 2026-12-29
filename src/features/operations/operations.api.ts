@@ -89,7 +89,9 @@ export interface MemberDashboardDto {
 export interface AttendanceSessionDto {
   id: string;
   memberId: string;
-  method: "QR_SCANNER" | "SELF_SERVICE" | "ADMIN_MANUAL";
+  checkInMethod?: "QR_SCANNER" | "SELF_SERVICE" | "ADMIN_MANUAL" | string | null;
+  checkOutMethod?: "QR_SCANNER" | "SELF_SERVICE" | "ADMIN_MANUAL" | string | null;
+  method?: "QR_SCANNER" | "SELF_SERVICE" | "ADMIN_MANUAL" | string | null;
   state: "INSIDE_GYM" | "CHECKED_OUT" | "REJECTED";
   checkInAt: string;
   checkOutAt: string | null;
@@ -101,6 +103,18 @@ export interface AttendanceSessionDto {
     fullName: string;
     phone: string;
   };
+}
+
+export interface MemberAttendanceSummaryDto {
+  month: string;
+  monthlyVisitCount: number;
+  totalMonthlyMinutes: number;
+  calendarDays: string[];
+  activeSession: AttendanceSessionDto | null;
+  history: AttendanceSessionDto[];
+  sessions: AttendanceSessionDto[];
+  totalVisits: number;
+  totalDuration: number;
 }
 
 export interface ExpenseDto {
@@ -158,7 +172,7 @@ export const operationsApi = {
     apiClient.get<AttendanceSessionDto[]>("/attendance/live", { signal }),
 
   getMemberAttendanceSummary: (memberId: string, signal?: AbortSignal) =>
-    apiClient.get<{ sessions: AttendanceSessionDto[]; stats: Record<string, number> }>(
+    apiClient.get<MemberAttendanceSummaryDto>(
       `/attendance/member/${memberId}`,
       { signal }
     ),

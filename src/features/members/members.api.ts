@@ -133,7 +133,31 @@ export const membersApi = {
     apiClient.delete<{ deleted: boolean }>(`/members/${id}`),
 
   listJoinRequests: (signal?: AbortSignal) =>
-    apiClient.get<JoinRequestDto[]>("/members/join-requests", { signal }),
+    apiClient.get<JoinRequestDto[]>("/membership-applications", { signal }),
+
+  listApplications: (
+    status?: "PENDING" | "APPROVED" | "REJECTED",
+    signal?: AbortSignal
+  ) =>
+    apiClient.get<JoinRequestDto[]>("/membership-applications", {
+      params: status ? { status } : undefined,
+      signal,
+    }),
+
+  getApplicationById: (id: string, signal?: AbortSignal) =>
+    apiClient.get<JoinRequestDto>(`/membership-applications/${id}`, { signal }),
+
+  approveApplication: (id: string, notes?: string) =>
+    apiClient.patch<{ application: JoinRequestDto; member: MemberDto }>(
+      `/membership-applications/${id}/approve`,
+      notes ? { notes } : {}
+    ),
+
+  rejectApplication: (id: string, rejectionReason?: string) =>
+    apiClient.patch<{ application: JoinRequestDto }>(
+      `/membership-applications/${id}/reject`,
+      rejectionReason ? { rejectionReason } : {}
+    ),
 
   submitJoinRequest: (payload: CreateJoinRequestPayload) =>
     apiClient.post<JoinRequestDto>("/members/join-requests", payload),

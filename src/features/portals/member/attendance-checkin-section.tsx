@@ -29,11 +29,27 @@ import {
   formatDurationMinutes,
 } from "@/lib/attendance-utils";
 
+const METHOD_LABELS: Record<string, string> = {
+  QR_SCANNER: "QR Scan",
+  QR_SCAN: "QR Scan",
+  SELF_SERVICE: "Self Check-In",
+  SELF_CHECKIN: "Self Check-In",
+  ADMIN_MANUAL: "Manual",
+  MANUAL: "Manual",
+};
+
+function formatAttendanceMethod(method?: string | null): string {
+  if (!method || typeof method !== "string") return "Unknown";
+  const upper = method.trim().toUpperCase();
+  if (!upper) return "Unknown";
+  return METHOD_LABELS[upper] ?? upper.replace(/_/g, " ");
+}
+
 export function AttendanceCheckInSection() {
   const { data: dashboard } = useMemberDashboardQuery();
   const memberId = dashboard?.member.id;
 
-  const { data: summary, isLoading } = useQuery({
+  const { data: summary, isLoading, isError: summaryError } = useQuery({
     queryKey: ["attendance", "member", memberId],
     queryFn: ({ signal }) =>
       operationsApi.getMemberAttendanceSummary(memberId!, signal),
@@ -51,13 +67,13 @@ export function AttendanceCheckInSection() {
 
   const sessions = React.useMemo(
     () =>
-      (summary?.sessions ?? [])
+      (summary?.sessions ?? summary?.history ?? [])
         .filter((s) => s.state !== "REJECTED")
         .sort(
           (a, b) =>
             new Date(b.checkInAt).getTime() - new Date(a.checkInAt).getTime()
         ),
-    [summary?.sessions]
+    [summary?.sessions, summary?.history]
   );
 
   const activeSession =
@@ -113,7 +129,7 @@ export function AttendanceCheckInSection() {
       header: "Date",
       cell: (row) => (
         <span className="text-xs font-medium tabular-nums text-foreground">
-          {formatDhakaDate(row.checkInAt)}
+          {row.checkInAt ? formatDhakaDate(row.checkInAt) : "—"}
         </span>
       ),
     },
@@ -122,8 +138,12 @@ export function AttendanceCheckInSection() {
       header: "In / Out",
       cell: (row) => (
         <span className="text-xs tabular-nums text-muted-foreground">
-          {formatDhakaTime(row.checkInAt)}
-          {row.checkOutAt ? ` – ${formatDhakaTime(row.checkOutAt)}` : " – Now"}
+          {row.checkInAt ? formatDhakaTime(row.checkInAt) : "—"}
+          {row.checkOutAt
+            ? ` – ${formatDhakaTime(row.checkOutAt)}`
+            : row.state === "INSIDE_GYM"
+              ? " – Now"
+              : ""}
         </span>
       ),
     },
@@ -131,9 +151,9 @@ export function AttendanceCheckInSection() {
       id: "duration",
       header: "Duration",
       cell: (row) =>
-        row.state === "INSIDE_GYM" ? (
+        row.state === "INSIDE_GYM" && row.checkInAt ? (
           <LiveVisitTimer checkInAt={row.checkInAt} />
-        ) : row.durationMinutes !== null && row.durationMinutes !== undefined ? (
+        ) : typeof row.durationMinutes === "number" ? (
           <span className="font-mono text-xs tabular-nums text-foreground">
             {formatDurationMinutes(row.durationMinutes)}
           </span>
@@ -146,11 +166,18 @@ export function AttendanceCheckInSection() {
       header: "Method",
       headerClassName: "text-right",
       cellClassName: "text-right",
-      cell: (row) => (
-        <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-          {row.method.replace(/_/g, " ")}
-        </span>
-      ),
+      cell: (row) => {
+        const inMethod = row.checkInMethod ?? row.method;
+        const outMethod = row.checkOutMethod;
+        return (
+          <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+            {formatAttendanceMethod(inMethod)}
+            {outMethod && outMethod !== inMethod
+              ? ` → ${formatAttendanceMethod(outMethod)}`
+              : ""}
+          </span>
+        );
+      },
     },
   ];
 
@@ -266,6 +293,16 @@ export function AttendanceCheckInSection() {
               )}
             </Button>
           </div>
+
+          {summaryError ? (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <span>Unable to load attendance history right now.</span>
+            </div>
+          ) : null}
 
           <DataTable
             data={sessions}

@@ -7,8 +7,9 @@ import type {
 
 export interface BackendMembershipCardDto {
   id: string;
-  tenantId: string;
-  memberId: string;
+  tenantId?: string;
+  memberId?: string;
+  cardNumber?: string;
   qrToken: string;
   status: "ACTIVE" | "REVOKED" | "ROTATED";
   issuedAt: string;
@@ -17,16 +18,24 @@ export interface BackendMembershipCardDto {
     memberCode: string;
     fullName: string;
     phone: string;
+    email?: string | null;
     photoUrl: string | null;
     status: string;
-    approvalStatus: string;
-  };
+    approvalStatus?: string;
+  } | null;
   currentMembership?: {
     id: string;
     endDate: string;
     status: string;
     dueAmountBdt: string | number;
     plan?: { name: string };
+  } | null;
+  branding?: {
+    gymName: string;
+    logoUrl: string | null;
+    tagline: string | null;
+    address: string | null;
+    phone: string | null;
   } | null;
 }
 
@@ -63,15 +72,18 @@ function initialsFromName(name: string): string {
 
 export function mapBackendCardToCardData(
   dto: BackendMembershipCardDto,
-  branding: GymCardBranding
+  fallbackBranding: GymCardBranding
 ): MemberCardData {
   const memberName = dto.member?.fullName ?? "Club Member";
   const due = Number(dto.currentMembership?.dueAmountBdt ?? 0);
   const membershipStatus = mapStatus(dto.currentMembership?.status ?? dto.member?.status);
+  const gymName = dto.branding?.gymName ?? fallbackBranding.gymName;
+  const gymSubtitle = dto.branding?.tagline ?? fallbackBranding.gymSubtitle;
+  const gymLogo = dto.branding?.logoUrl ?? fallbackBranding.gymLogoUrl;
 
   return {
     id: dto.id,
-    memberId: dto.member?.memberCode ?? dto.memberId,
+    memberId: dto.member?.memberCode ?? dto.memberId ?? dto.id,
     memberName,
     memberPhoto: dto.member?.photoUrl ?? undefined,
     memberInitials: initialsFromName(memberName),
@@ -82,10 +94,10 @@ export function mapBackendCardToCardData(
     approvalStatus: mapApproval(dto.member?.approvalStatus),
     membershipStatus,
     paymentStatus: due > 0 ? "partially_paid" : "paid",
-    gymName: branding.gymName,
-    gymSubtitle: branding.gymSubtitle,
-    gymLogo: branding.gymLogoUrl,
-    accentColor: branding.accentColor,
+    gymName,
+    gymSubtitle,
+    gymLogo,
+    accentColor: fallbackBranding.accentColor,
     qrToken: dto.qrToken,
     cardGeneratedAt: dto.issuedAt,
     cardStatus: dto.status === "ACTIVE" ? "generated" : "not_generated",
@@ -112,19 +124,20 @@ export const memberCardService = {
   },
 
   async getMyCard(signal?: AbortSignal): Promise<MemberCardData> {
-    const [card, branding] = await Promise.all([
-      apiClient.get<BackendMembershipCardDto>("/membership-cards/me", { signal }),
-      this.fetchGymBrandingFromApi(),
-    ]);
-    return mapBackendCardToCardData(card, branding);
+    const card = await apiClient.get<BackendMembershipCardDto>(
+      "/membership-cards/me",
+      { signal }
+    );
+    return mapBackendCardToCardData(card, getDefaultGymBranding());
   },
 
   async listCards(signal?: AbortSignal): Promise<MemberCardData[]> {
-    const [cards, branding] = await Promise.all([
-      apiClient.get<BackendMembershipCardDto[]>("/membership-cards", { signal }),
-      this.fetchGymBrandingFromApi(),
-    ]);
-    return cards.map((c) => mapBackendCardToCardData(c, branding));
+    const cards = await apiClient.get<BackendMembershipCardDto[]>(
+      "/membership-cards",
+      { signal }
+    );
+    const fallbackBranding = getDefaultGymBranding();
+    return cards.map((c) => mapBackendCardToCardData(c, fallbackBranding));
   },
 
   async generateCards(memberIds: string[]): Promise<unknown> {

@@ -8,11 +8,23 @@ interface CardPrintLayoutProps {
 }
 
 /**
- * Dedicated print-only A4 sheet arranging vertical 54mm x 86mm front-side cards
- * with cutting margins. Hidden on screen; exclusively shown during @media print.
+ * Dedicated print-only card container.
+ * - Single card: renders a 54mm x 86mm portrait card via `.membership-card-print`.
+ * - Multiple cards (bulk admin print): renders a 3-column A4 grid.
  */
 export function CardPrintLayout({ cards }: CardPrintLayoutProps) {
   if (cards.length === 0) return null;
+
+  if (cards.length === 1) {
+    return (
+      <div
+        className="membership-card-print hidden print:block"
+        aria-hidden="true"
+      >
+        <MembershipCard card={cards[0]} variant="print" />
+      </div>
+    );
+  }
 
   return (
     <div

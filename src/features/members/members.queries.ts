@@ -40,6 +40,45 @@ export function useJoinRequestsQuery(enabled = true) {
   });
 }
 
+export function useMembershipApplicationsQuery(
+  status?: "PENDING" | "APPROVED" | "REJECTED",
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["membership-applications", status ?? "ALL"],
+    queryFn: ({ signal }) => membersApi.listApplications(status, signal),
+    enabled,
+  });
+}
+
+export function useApproveApplicationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes?: string }) =>
+      membersApi.approveApplication(id, notes),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
+      void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["membership-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
+export function useRejectApplicationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, rejectionReason }: { id: string; rejectionReason?: string }) =>
+      membersApi.rejectApplication(id, rejectionReason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
+      void queryClient.invalidateQueries({ queryKey: memberKeys.joinRequests() });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
 export function useSubmitJoinRequestMutation() {
   const queryClient = useQueryClient();
   return useMutation({

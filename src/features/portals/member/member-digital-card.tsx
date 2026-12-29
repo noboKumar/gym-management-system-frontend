@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Download,
+  ExternalLink,
   Printer,
   RefreshCw,
   Smartphone,
@@ -21,8 +23,9 @@ import { Input } from "@/components/ui/input";
 import { CardPrintLayout } from "@/features/membership-cards/components/CardPrintLayout";
 import { MembershipCard } from "@/features/membership-cards/components/MembershipCard";
 import { memberCardService } from "@/features/membership-cards/services/card-service";
-import { downloadMembershipCardPng } from "@/features/membership-cards/utils/download-card";
+import { downloadMembershipCardJpg } from "@/features/membership-cards/utils/download-card";
 import { useCreatePaymentMutation } from "@/features/payments/payments.queries";
+import { ROUTES } from "@/lib/constants";
 import { cn, formatBDT } from "@/lib/utils";
 import type { MemberPortalOverview } from "@/mocks/members";
 
@@ -54,8 +57,11 @@ export function MemberDigitalCardAndPay({
     if (!memberCard) return;
     setIsDownloading(true);
     try {
-      const svgEl = cardRef.current?.querySelector("svg") ?? null;
-      await downloadMembershipCardPng(memberCard, svgEl);
+      await downloadMembershipCardJpg(memberCard);
+    } catch (err) {
+      setGatewayNotice(
+        err instanceof Error ? err.message : "Failed to export membership card JPG."
+      );
     } finally {
       setIsDownloading(false);
     }
@@ -131,21 +137,33 @@ export function MemberDigitalCardAndPay({
                   type="button"
                   size="sm"
                   onClick={handleDownloadCard}
-                  disabled={isDownloading}
+                  disabled={isDownloading || !memberCard}
                   className="gap-1.5"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  {isDownloading ? "Exporting..." : "Download Card"}
+                  {isDownloading ? "Exporting..." : "Download JPG"}
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
+                  disabled={!memberCard}
                   onClick={() => window.print()}
                   className="gap-1.5"
                 >
                   <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                   Print Card
+                </Button>
+                <Button
+                  asChild
+                  size="sm"
+                  variant="secondary"
+                  className="gap-1.5"
+                >
+                  <Link href={ROUTES.member.idCard}>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    View My ID Card
+                  </Link>
                 </Button>
               </div>
             </CardContent>

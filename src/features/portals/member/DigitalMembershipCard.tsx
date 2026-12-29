@@ -15,13 +15,14 @@ import {
 import { CardPrintLayout } from "@/features/membership-cards/components/CardPrintLayout";
 import { MembershipCard } from "@/features/membership-cards/components/MembershipCard";
 import { memberCardService } from "@/features/membership-cards/services/card-service";
-import { downloadMembershipCardPng } from "@/features/membership-cards/utils/download-card";
+import { downloadMembershipCardJpg } from "@/features/membership-cards/utils/download-card";
 import { formatDate } from "@/lib/utils";
 
 export function DigitalMembershipCard() {
   const cardRef = React.useRef<HTMLDivElement | null>(null);
   const [showDetails, setShowDetails] = React.useState(false);
   const [isDownloading, setIsDownloading] = React.useState(false);
+  const [downloadError, setDownloadError] = React.useState<string | null>(null);
 
   const {
     data: memberCard,
@@ -87,9 +88,13 @@ export function DigitalMembershipCard() {
 
   const handleDownload = async () => {
     setIsDownloading(true);
+    setDownloadError(null);
     try {
-      const svgEl = cardRef.current?.querySelector("svg") ?? null;
-      await downloadMembershipCardPng(memberCard, svgEl);
+      await downloadMembershipCardJpg(memberCard);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : "Failed to export membership card JPG."
+      );
     } finally {
       setIsDownloading(false);
     }
@@ -128,7 +133,7 @@ export function DigitalMembershipCard() {
                   className="gap-1.5"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  {isDownloading ? "Exporting..." : "Download ID Card"}
+                  {isDownloading ? "Exporting..." : "Download JPG"}
                 </Button>
 
                 <Button
@@ -153,6 +158,11 @@ export function DigitalMembershipCard() {
                   {showDetails ? "Hide Details" : "View Card Details"}
                 </Button>
               </div>
+              {downloadError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {downloadError}
+                </p>
+              ) : null}
             </CardContent>
           </Card>
 

@@ -20,12 +20,14 @@ export function QRCodeDisplay({
 }: QRCodeDisplayProps) {
   return (
     <div
+      data-qr-code="true"
       className={cn(
         "inline-flex items-center justify-center bg-[#FAF8F3]",
         className
       )}
     >
       <QRCodeSVG
+        data-qr-svg="true"
         value={value}
         size={size}
         level="M"
