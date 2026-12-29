@@ -135,6 +135,17 @@ export function useQrScanMutation() {
   });
 }
 
+export function useVerifyKioskExitMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) => operationsApi.verifyKioskExit(password),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
 export function useExpensesQuery(
   params?: { page?: number; limit?: number; category?: string },
   enabled = true

@@ -8,15 +8,13 @@ import {
   CameraOff,
   CheckCircle2,
   Loader2,
+  Maximize2,
   RefreshCw,
   ScanLine,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  CheckoutConfirmationCard,
-  type PendingCheckoutConfirmation,
-} from "@/features/attendance/components/CheckoutConfirmationCard";
+import { AttendanceKioskOverlay } from "@/features/attendance/components/AttendanceKioskOverlay";
 import {
   normalizeGymQrPayload,
   ScanLockController,
@@ -102,10 +100,7 @@ export function CameraQrScannerPanel() {
     durationMinutes?: number | null;
     member?: QrScanResultDto["member"];
   } | null>(null);
-  const [pendingConfirmation, setPendingConfirmation] =
-    React.useState<PendingCheckoutConfirmation | null>(null);
-  const pendingTokenRef = React.useRef<string | null>(null);
-  const [isConfirmingCheckout, setIsConfirmingCheckout] = React.useState(false);
+  const [kioskOpen, setKioskOpen] = React.useState(false);
 
   const qrScanMutation = useQrScanMutation();
   const mutateAsyncRef = React.useRef(qrScanMutation.mutateAsync);
@@ -151,9 +146,7 @@ export function CameraQrScannerPanel() {
       videoRef.current.srcObject = null;
     }
     lockRef.current.reset();
-    pendingTokenRef.current = null;
     if (mountedRef.current) {
-      setPendingConfirmation(null);
       setFrameState("idle");
       setStatus("stopped");
     }
@@ -207,11 +200,6 @@ export function CameraQrScannerPanel() {
           return;
         }
 
-        // Ignore repeated detections of a member whose checkout confirmation is already open
-        if (pendingTokenRef.current === normalizedToken) {
-          return;
-        }
-
         if (mountedRef.current) {
           setFrameState("detected");
           setStatus("processing");
@@ -229,33 +217,30 @@ export function CameraQrScannerPanel() {
             detail: res.reason ?? "Membership is not eligible for check-in.",
             member: res.member,
           });
-        } else if (res.action === "COOLDOWN_ACTIVE") {
+        } else if (res.action === "DUPLICATE_SCAN_IGNORED") {
           flashFrame("error");
           playAttendanceBeep("error");
           const cooldownMins = res.minCheckoutCooldownMinutes ?? 10;
-          // Suppress repeated scans of this token briefly so card held in front of camera doesn't spam
           lockRef.current.suppressTokenFor(normalizedToken, 10_000);
           setLastResult({
             status: "warning",
             actionLabel: "ALREADY CHECKED IN",
             detail:
               res.reason ??
-              `Already checked in. Checkout is available after ${cooldownMins} minutes.`,
-            timestamp: res.session.checkInAt,
+              `Already checked in · Checkout available after ${cooldownMins} minutes`,
+            timestamp: res.session?.checkInAt,
             member: res.member,
           });
-        } else if (res.action === "CHECKOUT_CONFIRMATION_REQUIRED") {
-          flashFrame("detected");
-          pendingTokenRef.current = normalizedToken;
-          setPendingConfirmation({
-            qrToken: normalizedToken,
-            memberName: res.member?.fullName ?? "Member",
-            memberCode: res.member?.memberCode ?? "—",
-            phone: res.member?.phone,
-            photoUrl: res.member?.photoUrl,
-            checkInAt: res.session.checkInAt,
-            elapsedMinutes: res.elapsedMinutes ?? 0,
-            minCheckoutCooldownMinutes: res.minCheckoutCooldownMinutes ?? 10,
+        } else if (res.action === "CHECK_IN_COOLDOWN") {
+          flashFrame("error");
+          playAttendanceBeep("error");
+          lockRef.current.suppressTokenFor(normalizedToken, 10_000);
+          setLastResult({
+            status: "warning",
+            actionLabel: "Already Checked Out",
+            detail: `You can check in again after your 2-hour cooldown.${res.remainingCooldownMinutes ? ` (${res.remainingCooldownMinutes} min remaining)` : ""}`,
+            timestamp: res.lastCheckOutAt,
+            member: res.member,
           });
         } else {
           flashFrame("success");
@@ -268,9 +253,9 @@ export function CameraQrScannerPanel() {
               ? "Welcome to Iron House Fitness!"
               : "Visit completed and recorded.",
             timestamp: isCheckIn
-              ? res.session.checkInAt
-              : res.session.checkOutAt ?? res.session.checkInAt,
-            durationMinutes: res.session.durationMinutes,
+              ? res.session?.checkInAt
+              : res.session?.checkOutAt ?? res.session?.checkInAt,
+            durationMinutes: res.session?.durationMinutes,
             member: res.member,
           });
         }
@@ -493,6 +478,26 @@ export function CameraQrScannerPanel() {
             <span className={`h-2 w-2 rounded-full ${badge.dotClass}`} />
             {badge.label}
           </span>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              stopCamera();
+              if (
+                typeof document !== "undefined" &&
+                !document.fullscreenElement &&
+                document.documentElement.requestFullscreen
+              ) {
+                void document.documentElement.requestFullscreen().catch(() => {});
+              }
+              setKioskOpen(true);
+            }}
+          >
+            <Maximize2 className="mr-1.5 h-3.5 w-3.5" />
+            Start Kiosk Mode
+          </Button>
         </div>
 
         <p className="text-xs text-muted-foreground">
@@ -590,56 +595,8 @@ export function CameraQrScannerPanel() {
           ) : null}
         </div>
 
-        {/* Live Scan Result & Confirmation Panel */}
+        {/* Live Scan Result Panel */}
         <div className="flex flex-col justify-center gap-3 rounded-lg border bg-muted/20 p-4">
-          {pendingConfirmation ? (
-            <CheckoutConfirmationCard
-              pending={pendingConfirmation}
-              isConfirming={isConfirmingCheckout}
-              onCancel={() => {
-                lockRef.current.suppressTokenFor(pendingConfirmation.qrToken, 5000);
-                pendingTokenRef.current = null;
-                setPendingConfirmation(null);
-              }}
-              onConfirm={async () => {
-                setIsConfirmingCheckout(true);
-                try {
-                  const res = await mutateAsyncRef.current({
-                    qrToken: pendingConfirmation.qrToken,
-                    confirmCheckout: true,
-                  });
-                  playAttendanceBeep("success");
-                  flashFrame("success");
-                  setLastResult({
-                    status: "success",
-                    actionLabel: "CHECKED OUT",
-                    detail: "Visit completed and recorded.",
-                    timestamp: res.session.checkOutAt ?? res.session.checkInAt,
-                    durationMinutes: res.session.durationMinutes,
-                    member: res.member,
-                  });
-                  pendingTokenRef.current = null;
-                  setPendingConfirmation(null);
-                } catch (err) {
-                  playAttendanceBeep("error");
-                  flashFrame("error");
-                  setLastResult({
-                    status: "error",
-                    actionLabel: "Checkout Failed",
-                    detail:
-                      err instanceof Error
-                        ? err.message
-                        : "Failed to confirm checkout",
-                  });
-                  pendingTokenRef.current = null;
-                  setPendingConfirmation(null);
-                } finally {
-                  setIsConfirmingCheckout(false);
-                }
-              }}
-            />
-          ) : null}
-
           {lastResult ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -722,6 +679,12 @@ export function CameraQrScannerPanel() {
           )}
         </div>
       </div>
+
+      <AttendanceKioskOverlay
+        open={kioskOpen}
+        onExited={() => setKioskOpen(false)}
+        initialDeviceId={selectedCameraId || undefined}
+      />
     </div>
   );
 }

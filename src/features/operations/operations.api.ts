@@ -163,12 +163,16 @@ export interface QrScanResultDto {
     | "CHECK_IN"
     | "CHECK_OUT"
     | "REJECTED"
-    | "COOLDOWN_ACTIVE"
-    | "CHECKOUT_CONFIRMATION_REQUIRED";
-  session: AttendanceSessionDto;
+    | "DUPLICATE_SCAN_IGNORED"
+    | "CHECK_IN_COOLDOWN";
+  statusCode?: string;
+  session: AttendanceSessionDto | null;
   reason: string | null;
   elapsedMinutes?: number;
+  remainingCooldownMinutes?: number;
+  lastCheckOutAt?: string;
   minCheckoutCooldownMinutes?: number;
+  minCheckInCooldownMinutes?: number;
   member?: {
     id: string;
     memberCode: string;
@@ -313,6 +317,11 @@ export const operationsApi = {
     confirmCheckout?: boolean;
     notes?: string;
   }) => apiClient.post<QrScanResultDto>("/attendance/scan", payload),
+
+  verifyKioskExit: (password: string) =>
+    apiClient.post<{ verified: true }>("/attendance/kiosk/verify-exit", {
+      password,
+    }),
 
   listExpenses: (
     params?: { page?: number; limit?: number; category?: string },

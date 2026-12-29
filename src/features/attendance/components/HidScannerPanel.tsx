@@ -4,10 +4,6 @@ import * as React from "react";
 import { CheckCircle2, Focus, ScanBarcode, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  CheckoutConfirmationCard,
-  type PendingCheckoutConfirmation,
-} from "@/features/attendance/components/CheckoutConfirmationCard";
 import { normalizeGymQrPayload } from "@/features/attendance/utils/qr-scanner-logic";
 import { playAttendanceBeep } from "@/features/attendance/utils/sound";
 import type { QrScanResultDto } from "@/features/operations/operations.api";
@@ -26,9 +22,6 @@ export function HidScannerPanel() {
     detail: string;
     member?: QrScanResultDto["member"];
   } | null>(null);
-  const [pendingConfirmation, setPendingConfirmation] =
-    React.useState<PendingCheckoutConfirmation | null>(null);
-  const [isConfirmingCheckout, setIsConfirmingCheckout] = React.useState(false);
 
   const qrScanMutation = useQrScanMutation();
 
@@ -57,10 +50,6 @@ export function HidScannerPanel() {
       return;
     }
 
-    if (pendingConfirmation?.qrToken === token) {
-      return;
-    }
-
     const now = Date.now();
     if (
       lastScanRef.current &&
@@ -81,7 +70,7 @@ export function HidScannerPanel() {
           detail: res.reason ?? "Membership is not eligible for check-in.",
           member: res.member,
         });
-      } else if (res.action === "COOLDOWN_ACTIVE") {
+      } else if (res.action === "DUPLICATE_SCAN_IGNORED") {
         playAttendanceBeep("error");
         const cooldownMins = res.minCheckoutCooldownMinutes ?? 10;
         setLastResult({
@@ -89,19 +78,16 @@ export function HidScannerPanel() {
           title: "Already Checked In",
           detail:
             res.reason ??
-            `Already checked in. Checkout is available after ${cooldownMins} minutes.`,
+            `Already checked in · Checkout available after ${cooldownMins} minutes`,
           member: res.member,
         });
-      } else if (res.action === "CHECKOUT_CONFIRMATION_REQUIRED") {
-        setPendingConfirmation({
-          qrToken: token,
-          memberName: res.member?.fullName ?? "Member",
-          memberCode: res.member?.memberCode ?? "—",
-          phone: res.member?.phone,
-          photoUrl: res.member?.photoUrl,
-          checkInAt: res.session.checkInAt,
-          elapsedMinutes: res.elapsedMinutes ?? 0,
-          minCheckoutCooldownMinutes: res.minCheckoutCooldownMinutes ?? 10,
+      } else if (res.action === "CHECK_IN_COOLDOWN") {
+        playAttendanceBeep("error");
+        setLastResult({
+          status: "warning",
+          title: "Already Checked Out",
+          detail: `You can check in again after your 2-hour cooldown.${res.remainingCooldownMinutes ? ` (${res.remainingCooldownMinutes} min remaining)` : ""}`,
+          member: res.member,
         });
       } else {
         playAttendanceBeep("success");
@@ -205,48 +191,6 @@ export function HidScannerPanel() {
           Submit
         </Button>
       </form>
-
-      {pendingConfirmation ? (
-        <CheckoutConfirmationCard
-          pending={pendingConfirmation}
-          isConfirming={isConfirmingCheckout}
-          onCancel={() => {
-            setPendingConfirmation(null);
-            if (scannerActive) setTimeout(() => inputRef.current?.focus(), 50);
-          }}
-          onConfirm={async () => {
-            setIsConfirmingCheckout(true);
-            try {
-              const res = await qrScanMutation.mutateAsync({
-                qrToken: pendingConfirmation.qrToken,
-                confirmCheckout: true,
-              });
-              playAttendanceBeep("success");
-              setLastResult({
-                status: "success",
-                title: "Checked Out Successfully",
-                detail: "Visit completed and recorded.",
-                member: res.member,
-              });
-              setPendingConfirmation(null);
-            } catch (err) {
-              playAttendanceBeep("error");
-              setLastResult({
-                status: "error",
-                title: "Checkout Failed",
-                detail:
-                  err instanceof Error
-                    ? err.message
-                    : "Failed to confirm checkout",
-              });
-              setPendingConfirmation(null);
-            } finally {
-              setIsConfirmingCheckout(false);
-              if (scannerActive) setTimeout(() => inputRef.current?.focus(), 50);
-            }
-          }}
-        />
-      ) : null}
 
       {lastResult ? (
         <div
