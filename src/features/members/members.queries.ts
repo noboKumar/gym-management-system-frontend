@@ -82,6 +82,7 @@ export function useApproveApplicationMutation() {
       void queryClient.invalidateQueries({ queryKey: ["memberships"] });
       void queryClient.invalidateQueries({ queryKey: ["membership-cards"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 }
@@ -95,6 +96,7 @@ export function useRejectApplicationMutation() {
       void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
       void queryClient.invalidateQueries({ queryKey: memberKeys.joinRequests() });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 }
@@ -107,6 +109,7 @@ export function useSubmitJoinRequestMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: memberKeys.joinRequests() });
       void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 }
@@ -122,6 +125,7 @@ export function useWalkInRegistrationMutation() {
       void queryClient.invalidateQueries({ queryKey: ["payments"] });
       void queryClient.invalidateQueries({ queryKey: ["membership-cards"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 }

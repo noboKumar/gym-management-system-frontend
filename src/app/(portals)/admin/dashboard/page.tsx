@@ -3,6 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  BellRing,
+  Check,
   CreditCard,
   Loader2,
   QrCode,
@@ -35,6 +37,8 @@ import {
 import {
   useAdminDashboardQuery,
   useAttendanceHistoryQuery,
+  useMarkMemberRequestsReadMutation,
+  useNotificationsWithMetaQuery,
 } from "@/features/operations/operations.queries";
 import { usePaymentsQuery } from "@/features/payments/payments.queries";
 import { ROUTES } from "@/lib/constants";
@@ -79,6 +83,8 @@ const QUICK_ACTIONS = [
 
 export default function AdminDashboardPage() {
   const { data: dashboard, isLoading } = useAdminDashboardQuery();
+  const { data: notificationsData } = useNotificationsWithMetaQuery(true);
+  const markMemberRequestsRead = useMarkMemberRequestsReadMutation();
   const { data: membersRes } = useMembersQuery({ page: 1, limit: 5 });
   const { data: paymentsRes } = usePaymentsQuery({ page: 1, limit: 5 });
   const { data: membershipsRes } = useMembershipsQuery({ page: 1, limit: 10 });
@@ -229,6 +235,67 @@ export default function AdminDashboardPage() {
         description="Daily collections (৳ BDT), outstanding dues, QR attendance, and renewals for Iron House Fitness."
         actions={<DateRangePicker />}
       />
+
+      {(dashboard?.pendingMemberRequestsCount ?? 0) > 0 ? (
+        <Card className="border-orange-500/30 bg-orange-500/5">
+          <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-400">
+                <BellRing className="h-5 w-5" aria-hidden="true" />
+                {(notificationsData?.meta.unreadMemberRequestCount ?? 0) > 0 ? (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-background"
+                    aria-label="Unread member request alert"
+                  />
+                ) : null}
+              </div>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-heading text-base font-semibold tracking-wide text-foreground">
+                    New Member Request
+                  </h2>
+                  <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400">
+                    {dashboard?.pendingMemberRequestsCount} pending
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  A new membership application has been submitted and is waiting
+                  for your approval.
+                </p>
+                {dashboard?.latestPendingRequest ? (
+                  <p className="text-xs text-muted-foreground">
+                    Latest:{" "}
+                    <span className="font-medium text-foreground">
+                      {dashboard.latestPendingRequest.fullName}
+                    </span>{" "}
+                    ({dashboard.latestPendingRequest.phone}) ·{" "}
+                    {new Date(
+                      dashboard.latestPendingRequest.createdAt
+                    ).toLocaleString()}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              {(notificationsData?.meta.unreadMemberRequestCount ?? 0) > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={markMemberRequestsRead.isPending}
+                  onClick={() => markMemberRequestsRead.mutate()}
+                >
+                  <Check className="mr-1.5 h-4 w-4" />
+                  Mark as Read
+                </Button>
+              ) : null}
+              <Button asChild size="sm">
+                <Link href={ROUTES.admin.memberRequests}>View Requests</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader className="pb-3">

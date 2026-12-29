@@ -9,6 +9,14 @@ export interface AdminDashboardDto {
   };
   currentlyInsideCount: number;
   pendingPaymentVerifications: number;
+  pendingMemberRequestsCount?: number;
+  latestPendingRequest?: {
+    id: string;
+    fullName: string;
+    phone: string;
+    email: string | null;
+    createdAt: string;
+  } | null;
   financial: {
     month: string;
     totalVerifiedCollectionsBdt: number;
@@ -147,8 +155,23 @@ export interface NotificationDto {
   title: string;
   body: string;
   type: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  isRead: boolean;
   readAt: string | null;
+  resolvedAt?: string | null;
   createdAt: string;
+}
+
+export interface NotificationsMetaDto {
+  unreadCount: number;
+  unreadMemberRequestCount: number;
+  pendingRequestsCount: number;
+}
+
+export interface NotificationsWithMetaDto {
+  items: NotificationDto[];
+  meta: NotificationsMetaDto;
 }
 
 export const operationsApi = {
@@ -254,6 +277,41 @@ export const operationsApi = {
   listNotifications: (signal?: AbortSignal) =>
     apiClient.get<NotificationDto[]>("/notifications", { signal }),
 
+  listNotificationsWithMeta: async (
+    signal?: AbortSignal
+  ): Promise<NotificationsWithMetaDto> => {
+    const res = await apiClient.getWithMeta<NotificationDto[]>("/notifications", {
+      signal,
+    });
+    const items = res.data ?? [];
+    const rawMeta = res.meta as Partial<NotificationsMetaDto> | undefined;
+    return {
+      items,
+      meta: {
+        unreadCount:
+          typeof rawMeta?.unreadCount === "number"
+            ? rawMeta.unreadCount
+            : items.filter((n) => !n.isRead).length,
+        unreadMemberRequestCount:
+          typeof rawMeta?.unreadMemberRequestCount === "number"
+            ? rawMeta.unreadMemberRequestCount
+            : items.filter(
+                (n) =>
+                  !n.isRead &&
+                  n.type === "NEW_MEMBER_REQUEST" &&
+                  !n.resolvedAt
+              ).length,
+        pendingRequestsCount:
+          typeof rawMeta?.pendingRequestsCount === "number"
+            ? rawMeta.pendingRequestsCount
+            : 0,
+      },
+    };
+  },
+
   markNotificationRead: (id: string) =>
     apiClient.post<NotificationDto>(`/notifications/${id}/read`),
+
+  markMemberRequestNotificationsRead: () =>
+    apiClient.post<{ updatedCount: number }>("/notifications/member-requests/read"),
 };

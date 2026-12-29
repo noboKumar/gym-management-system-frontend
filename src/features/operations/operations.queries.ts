@@ -128,8 +128,40 @@ export function useAttendanceReportQuery(month?: string, enabled = true) {
 
 export function useNotificationsQuery(enabled = true) {
   return useQuery({
-    queryKey: ["notifications"],
+    queryKey: ["notifications", "list"],
     queryFn: ({ signal }) => operationsApi.listNotifications(signal),
     enabled,
+  });
+}
+
+export function useNotificationsWithMetaQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["notifications"],
+    queryFn: ({ signal }) => operationsApi.listNotificationsWithMeta(signal),
+    enabled,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useMarkNotificationReadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => operationsApi.markNotificationRead(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
+export function useMarkMemberRequestsReadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => operationsApi.markMemberRequestNotificationsRead(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
   });
 }
