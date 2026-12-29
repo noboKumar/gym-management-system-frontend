@@ -106,13 +106,70 @@ export interface AttendanceSessionDto {
   checkInAt: string;
   checkOutAt: string | null;
   durationMinutes: number | null;
+  rejectionReason?: string | null;
   notes: string | null;
   member?: {
     id: string;
     memberCode: string;
     fullName: string;
     phone: string;
+    photoUrl?: string | null;
   };
+}
+
+export interface AttendanceStatsDto {
+  currentlyInside: number;
+  todaysCheckIns: number;
+  todaysCheckOuts: number;
+  peakOccupancy: number;
+  date: string;
+  timeZone: string;
+}
+
+export interface AttendanceLookupMemberDto {
+  id: string;
+  memberCode: string;
+  fullName: string;
+  phone: string;
+  photoUrl: string | null;
+  membershipStatus: string;
+  outstandingDueBdt: number;
+  activeSession: {
+    id: string;
+    checkInAt: string;
+    checkInMethod: string;
+  } | null;
+}
+
+export interface AttendanceAnalyticsDto {
+  range: "today" | "yesterday" | "7d" | "30d";
+  timeZone: string;
+  occupancyMetric: "average_simultaneous_occupancy";
+  todaysTotalCheckIns: number;
+  currentPeopleInside: number;
+  peakOccupancy: number;
+  busiestHour: string;
+  averageOccupancy: number;
+  hourly: Array<{
+    hour: number;
+    label: string;
+    shortLabel: string;
+    averageOccupancy: number;
+  }>;
+}
+
+export interface QrScanResultDto {
+  action: "CHECK_IN" | "CHECK_OUT" | "REJECTED";
+  session: AttendanceSessionDto;
+  reason: string | null;
+  member?: {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+    photoUrl: string | null;
+    status: string;
+  } | null;
 }
 
 export interface MemberAttendanceSummaryDto {
@@ -190,7 +247,14 @@ export const operationsApi = {
     ),
 
   listAttendance: (
-    params?: { page?: number; limit?: number; state?: string; search?: string },
+    params?: {
+      page?: number;
+      limit?: number;
+      state?: string;
+      method?: string;
+      date?: string;
+      search?: string;
+    },
     signal?: AbortSignal
   ) =>
     apiClient.getWithMeta<AttendanceSessionDto[]>("/attendance", {
@@ -199,7 +263,28 @@ export const operationsApi = {
     }),
 
   listLiveAttendance: (signal?: AbortSignal) =>
-    apiClient.get<AttendanceSessionDto[]>("/attendance/live", { signal }),
+    apiClient.get<{ count: number; sessions: AttendanceSessionDto[] }>(
+      "/attendance/live",
+      { signal }
+    ),
+
+  getAttendanceStats: (signal?: AbortSignal) =>
+    apiClient.get<AttendanceStatsDto>("/attendance/stats", { signal }),
+
+  lookupAttendanceMembers: (q: string, signal?: AbortSignal) =>
+    apiClient.get<AttendanceLookupMemberDto[]>("/attendance/lookup", {
+      params: { q },
+      signal,
+    }),
+
+  getAttendanceAnalytics: (
+    range: "today" | "yesterday" | "7d" | "30d" = "today",
+    signal?: AbortSignal
+  ) =>
+    apiClient.get<AttendanceAnalyticsDto>("/attendance/analytics", {
+      params: { range },
+      signal,
+    }),
 
   getMemberAttendanceSummary: (memberId: string, signal?: AbortSignal) =>
     apiClient.get<MemberAttendanceSummaryDto>(
@@ -207,14 +292,17 @@ export const operationsApi = {
       { signal }
     ),
 
-  checkIn: (payload: { memberId?: string; notes?: string }) =>
-    apiClient.post<AttendanceSessionDto>("/attendance/check-in", payload),
+  checkIn: (payload: {
+    memberId?: string;
+    notes?: string;
+    adminPassword?: string;
+  }) => apiClient.post<AttendanceSessionDto>("/attendance/check-in", payload),
 
   checkOut: (payload: { memberId?: string; notes?: string }) =>
     apiClient.post<AttendanceSessionDto>("/attendance/check-out", payload),
 
   qrScan: (payload: { qrToken: string; notes?: string }) =>
-    apiClient.post<AttendanceSessionDto>("/attendance/scan", payload),
+    apiClient.post<QrScanResultDto>("/attendance/scan", payload),
 
   listExpenses: (
     params?: { page?: number; limit?: number; category?: string },

@@ -40,12 +40,48 @@ export function useLiveAttendanceQuery(enabled = true) {
     queryKey: ["attendance", "live"],
     queryFn: ({ signal }) => operationsApi.listLiveAttendance(signal),
     enabled,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useAttendanceStatsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["attendance", "stats"],
+    queryFn: ({ signal }) => operationsApi.getAttendanceStats(signal),
+    enabled,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useAttendanceLookupQuery(q: string, enabled = true) {
+  return useQuery({
+    queryKey: ["attendance", "lookup", q],
+    queryFn: ({ signal }) => operationsApi.lookupAttendanceMembers(q, signal),
+    enabled: enabled && q.trim().length > 0,
+  });
+}
+
+export function useAttendanceAnalyticsQuery(
+  range: "today" | "yesterday" | "7d" | "30d" = "today",
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["attendance", "analytics", range],
+    queryFn: ({ signal }) => operationsApi.getAttendanceAnalytics(range, signal),
+    enabled,
     refetchInterval: 30_000,
   });
 }
 
 export function useAttendanceHistoryQuery(
-  params?: { page?: number; limit?: number; state?: string; search?: string },
+  params?: {
+    page?: number;
+    limit?: number;
+    state?: string;
+    method?: string;
+    date?: string;
+    search?: string;
+  },
   enabled = true
 ) {
   return useQuery({
@@ -58,8 +94,11 @@ export function useAttendanceHistoryQuery(
 export function useSelfCheckInMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload?: { memberId?: string; notes?: string }) =>
-      operationsApi.checkIn(payload ?? {}),
+    mutationFn: (payload?: {
+      memberId?: string;
+      notes?: string;
+      adminPassword?: string;
+    }) => operationsApi.checkIn(payload ?? {}),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       void queryClient.invalidateQueries({ queryKey: ["attendance"] });

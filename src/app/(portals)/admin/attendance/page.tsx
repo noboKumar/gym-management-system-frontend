@@ -1,23 +1,19 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardEdit,
-  Download,
+  Activity,
+  Camera,
+  Loader2,
   LogIn,
   LogOut,
-  QrCode,
-  Server,
-  ShieldAlert,
-  TabletSmartphone,
+  ScanBarcode,
+  Search,
+  TrendingUp,
+  UserCheck,
+  Users,
 } from "lucide-react";
-import { useLanguage } from "@/components/providers/language-provider";
-import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
-import { SearchInput } from "@/components/shared/search-input";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,709 +31,492 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { HandsFreeScannerTerminal } from "@/features/attendance/components/HandsFreeScannerTerminal";
+import { CameraQrScannerPanel } from "@/features/attendance/components/CameraQrScannerPanel";
+import { HidScannerPanel } from "@/features/attendance/components/HidScannerPanel";
 import { LiveVisitTimer } from "@/features/attendance/components/LiveVisitTimer";
-import { MemberAttendanceDrawer } from "@/features/attendance/components/MemberAttendanceDrawer";
-import { MemberSelfServiceKiosk } from "@/features/attendance/components/MemberSelfServiceKiosk";
-import { ScannerTerminalManager } from "@/features/attendance/components/ScannerTerminalManager";
-import { QRScanner } from "@/features/membership-cards/components/QRScanner";
-import { useAttendanceStore, type ScanResult } from "@/hooks/use-attendance-store";
+import { ManualAttendancePanel } from "@/features/attendance/components/ManualAttendancePanel";
+import type { AttendanceSessionDto } from "@/features/operations/operations.api";
 import {
-  exportAttendanceToCsv,
-  formatDhakaDate,
-  formatDhakaTime,
-  formatDurationMinutes,
-  getDhakaDateKey,
-} from "@/lib/attendance-utils";
-import { ROUTES } from "@/lib/constants";
-import { cn, formatBDT, formatDate } from "@/lib/utils";
-import { MOCK_BD_MEMBERS, type BDMemberRecord } from "@/mocks/bd-members";
-import type { AttendanceMethod } from "@/types/attendance";
+  useAttendanceHistoryQuery,
+  useAttendanceStatsQuery,
+  useLiveAttendanceQuery,
+  useSelfCheckOutMutation,
+} from "@/features/operations/operations.queries";
+import { formatDhakaTime, formatDurationMinutes } from "@/lib/attendance-utils";
 
-type AttendanceTab = "history" | "scanner" | "kiosk" | "terminals";
-const PAGE_SIZE = 6;
+type MethodTab = "manual" | "camera" | "hid";
 
-export default function AdminFrontDeskAttendancePage() {
-  const { locale } = useLanguage();
-  const sessions = useAttendanceStore((s) => s.sessions);
-  const allowDueCheckIn = useAttendanceStore((s) => s.allowDueCheckIn);
-  const cooldownSeconds = useAttendanceStore((s) => s.cooldownSeconds);
-  const setAllowDueCheckIn = useAttendanceStore((s) => s.setAllowDueCheckIn);
-  const processQrOrMemberScan = useAttendanceStore(
-    (s) => s.processQrOrMemberScan
-  );
-  const recordManualAttendance = useAttendanceStore(
-    (s) => s.recordManualAttendance
-  );
-  const manualCheckOut = useAttendanceStore((s) => s.manualCheckOut);
+function formatMethodLabel(method?: string | null): string {
+  if (!method) return "Unknown";
+  if (method === "QR_SCANNER") return "QR Scanner";
+  if (method === "ADMIN_MANUAL") return "Manual";
+  if (method === "SELF_SERVICE") return "Self Check-In";
+  return method.replace(/_/g, " ");
+}
 
-  const [activeTab, setActiveTab] = React.useState<AttendanceTab>("history");
-  const [query, setQuery] = React.useState("ihf_qr_mem000124_a91f");
-  const [scanFeedback, setScanFeedback] = React.useState<ScanResult | null>(
-    null
+export default function AdminAttendancePage() {
+  const [methodTab, setMethodTab] = React.useState<MethodTab>("manual");
+  const [insideSearch, setInsideSearch] = React.useState("");
+  const [insideSort, setInsideSort] = React.useState<"recent" | "oldest" | "name">(
+    "recent"
   );
-  const [selectedMemberId, setSelectedMemberId] = React.useState<string | null>(
-    null
-  );
+  const [checkoutTarget, setCheckoutTarget] =
+    React.useState<AttendanceSessionDto | null>(null);
 
-  // Manual Admin Attendance modal
-  const [manualModalOpen, setManualModalOpen] = React.useState(false);
-  const [manualMemberId, setManualMemberId] = React.useState(
-    MOCK_BD_MEMBERS[0]?.memberId ?? "MEM-000124"
-  );
-  const [manualStaffName, setManualStaffName] = React.useState(
-    "Kamrul (Reception)"
-  );
-  const [manualReason, setManualReason] = React.useState(
-    "Member forgot physical ID card"
-  );
-
-  // History table filters & pagination
   const [historySearch, setHistorySearch] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState<
-    "ALL" | "INSIDE_GYM" | "CHECKED_OUT"
-  >("ALL");
-  const [methodFilter, setMethodFilter] = React.useState<
-    "ALL" | AttendanceMethod
-  >("ALL");
-  const [dateFilter, setDateFilter] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const [historyMethod, setHistoryMethod] = React.useState("ALL");
+  const [historyStatus, setHistoryStatus] = React.useState("ALL");
+  const [historyPage, setHistoryPage] = React.useState(1);
 
-  const findMember = React.useCallback(
-    (input: string): BDMemberRecord | undefined => {
-      const q = input.trim().toLowerCase();
-      if (!q) return undefined;
-      return MOCK_BD_MEMBERS.find(
-        (m) =>
-          m.qrToken.toLowerCase() === q ||
-          m.memberId.toLowerCase() === q ||
-          m.phone.includes(q) ||
-          m.name.toLowerCase().includes(q)
-      );
-    },
-    []
-  );
-
-  const matchedMember = React.useMemo(
-    () => findMember(query),
-    [findMember, query]
-  );
-
-  const activeSessionForMatched = React.useMemo(() => {
-    if (!matchedMember) return undefined;
-    return sessions.find(
-      (s) =>
-        s.memberId === matchedMember.memberId && s.status === "INSIDE_GYM"
-    );
-  }, [matchedMember, sessions]);
-
-  const handleScan = (rawInput: string) => {
-    const member = findMember(rawInput);
-    if (!member) {
-      setScanFeedback({
-        tone: "error",
-        message: `Unrecognized QR token or member identifier "${rawInput}".`,
-      });
-      return;
-    }
-    const result = processQrOrMemberScan(member);
-    setScanFeedback(result);
-  };
-
-  const handleManualSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const member = MOCK_BD_MEMBERS.find((m) => m.memberId === manualMemberId);
-    if (!member || !manualReason.trim() || !manualStaffName.trim()) return;
-    const res = recordManualAttendance({
-      member,
-      staffName: manualStaffName.trim(),
-      reason: manualReason.trim(),
+  const { data: stats } = useAttendanceStatsQuery(true);
+  const { data: liveData, isLoading: liveLoading } =
+    useLiveAttendanceQuery(true);
+  const { data: historyData, isLoading: historyLoading } =
+    useAttendanceHistoryQuery({
+      page: historyPage,
+      limit: 10,
+      date: "today",
+      state: historyStatus === "ALL" ? undefined : historyStatus,
+      method: historyMethod === "ALL" ? undefined : historyMethod,
+      search: historySearch.trim() || undefined,
     });
-    setScanFeedback(res);
-    setManualModalOpen(false);
+
+  const checkOutMutation = useSelfCheckOutMutation();
+
+  const insideSessions = React.useMemo(() => {
+    const raw = liveData?.sessions ?? [];
+    const filtered = raw.filter((s) => {
+      if (!insideSearch.trim()) return true;
+      const q = insideSearch.toLowerCase();
+      return (
+        (s.member?.fullName.toLowerCase().includes(q) ?? false) ||
+        (s.member?.memberCode.toLowerCase().includes(q) ?? false) ||
+        (s.member?.phone.includes(q) ?? false)
+      );
+    });
+    return filtered.sort((a, b) => {
+      if (insideSort === "name") {
+        return (a.member?.fullName ?? "").localeCompare(b.member?.fullName ?? "");
+      }
+      const ta = new Date(a.checkInAt).getTime();
+      const tb = new Date(b.checkInAt).getTime();
+      return insideSort === "oldest" ? ta - tb : tb - ta;
+    });
+  }, [liveData?.sessions, insideSearch, insideSort]);
+
+  const handleConfirmCheckout = async () => {
+    if (!checkoutTarget) return;
+    await checkOutMutation.mutateAsync({ memberId: checkoutTarget.memberId });
+    setCheckoutTarget(null);
   };
 
-  const filteredHistory = React.useMemo(() => {
-    const q = historySearch.trim().toLowerCase();
-    return [...sessions]
-      .sort(
-        (a, b) =>
-          new Date(b.checkInAt).getTime() - new Date(a.checkInAt).getTime()
-      )
-      .filter((s) => {
-        if (statusFilter !== "ALL" && s.status !== statusFilter) {
-          return false;
-        }
-        if (
-          methodFilter !== "ALL" &&
-          s.checkInMethod !== methodFilter &&
-          s.checkOutMethod !== methodFilter
-        ) {
-          return false;
-        }
-        if (dateFilter && getDhakaDateKey(s.checkInAt) !== dateFilter) {
-          return false;
-        }
-        if (!q) return true;
-        return (
-          s.memberName.toLowerCase().includes(q) ||
-          s.memberId.toLowerCase().includes(q) ||
-          s.phone.includes(q)
-        );
-      });
-  }, [sessions, historySearch, statusFilter, methodFilter, dateFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredHistory.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginatedHistory = filteredHistory.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  );
+  const historyItems = historyData?.data ?? [];
+  const historyMeta = historyData?.meta;
+  const totalHistoryPages = historyMeta?.totalPages ?? 1;
 
   return (
-    <>
-      <div className="space-y-6">
-        <PageHeader
-          title={
-            locale === "bn"
-              ? "উপস্থিতি, QR স্ক্যানার ও কিয়স্ক"
-              : "Unified Attendance, QR Scanner & Kiosk"
-          }
-          description="One unified attendance service across Member Self Check-In, Hands-Free QR Scanners, and Audited Manual Reception Entries."
-          actions={
+    <div className="space-y-6">
+      <PageHeader
+        title="Attendance"
+        description="Manage member check-ins, check-outs, live gym occupancy, and today's attendance."
+      />
+
+      {/* Live Statistics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Currently Inside</span>
+              <Users className="h-4 w-4 text-emerald-500" />
+            </div>
+            <p className="mt-2 font-heading text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              {stats?.currentlyInside ?? liveData?.count ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Today&apos;s Check-ins</span>
+              <LogIn className="h-4 w-4 text-orange-500" />
+            </div>
+            <p className="mt-2 font-heading text-2xl font-bold text-foreground">
+              {stats?.todaysCheckIns ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Today&apos;s Check-outs</span>
+              <LogOut className="h-4 w-4 text-sky-500" />
+            </div>
+            <p className="mt-2 font-heading text-2xl font-bold text-foreground">
+              {stats?.todaysCheckOuts ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Peak Occupancy</span>
+              <TrendingUp className="h-4 w-4 text-orange-500" />
+            </div>
+            <p className="mt-2 font-heading text-2xl font-bold text-foreground">
+              {stats?.peakOccupancy ?? 0}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Three Attendance Methods */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle>Check-In &amp; Check-Out</CardTitle>
+          <CardDescription>
+            Choose Manual Attendance, Laptop Camera Scanner, or USB/Bluetooth QR
+            Scanner Machine
+          </CardDescription>
+          <div className="flex flex-wrap gap-2 pt-2">
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              onClick={() => setManualModalOpen(true)}
-              className="gap-1.5"
+              variant={methodTab === "manual" ? "default" : "outline"}
+              onClick={() => setMethodTab("manual")}
             >
-              <ClipboardEdit className="h-3.5 w-3.5" aria-hidden="true" />
-              Manual Entry (Audited)
+              <UserCheck className="mr-1.5 h-4 w-4" />
+              Manual Attendance
             </Button>
-          }
-        />
+            <Button
+              type="button"
+              size="sm"
+              variant={methodTab === "camera" ? "default" : "outline"}
+              onClick={() => setMethodTab("camera")}
+            >
+              <Camera className="mr-1.5 h-4 w-4" />
+              Camera Scanner
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={methodTab === "hid" ? "default" : "outline"}
+              onClick={() => setMethodTab("hid")}
+            >
+              <ScanBarcode className="mr-1.5 h-4 w-4" />
+              QR Scanner Machine
+            </Button>
+          </div>
+        </CardHeader>
 
-        {/* Workspace Mode Tabs */}
-        <div
-          role="tablist"
-          aria-label="Attendance operation modes"
-          className="flex flex-wrap gap-2 border-b border-border pb-3"
-        >
-          {[
-            {
-              key: "history" as const,
-              label: "Front Desk & History",
-              icon: LogIn,
-            },
-            {
-              key: "scanner" as const,
-              label: "Hands-Free HID Scanner",
-              icon: QrCode,
-            },
-            {
-              key: "kiosk" as const,
-              label: "Member Self-Service Kiosk",
-              icon: TabletSmartphone,
-            },
-            {
-              key: "terminals" as const,
-              label: "Scanner Terminals",
-              icon: Server,
-            },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
-                  isActive
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <CardContent>
+          {methodTab === "manual" ? <ManualAttendancePanel /> : null}
+          {methodTab === "camera" ? <CameraQrScannerPanel /> : null}
+          {methodTab === "hid" ? <HidScannerPanel /> : null}
+        </CardContent>
+      </Card>
 
-        {activeTab === "scanner" ? <HandsFreeScannerTerminal /> : null}
-        {activeTab === "kiosk" ? <MemberSelfServiceKiosk /> : null}
-        {activeTab === "terminals" ? <ScannerTerminalManager /> : null}
+      {/* Currently Inside Table */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-emerald-500" />
+              Currently Inside ({insideSessions.length})
+            </CardTitle>
+            <CardDescription>
+              Members with an open attendance session right now
+            </CardDescription>
+          </div>
 
-        {activeTab === "history" ? (
-          <>
-            {/* Scanner & Policy Bar */}
-            <Card>
-              <CardContent className="space-y-4 p-5">
-                <QRScanner
-                  query={query}
-                  onQueryChange={setQuery}
-                  onScanToken={handleScan}
-                  sampleMembers={MOCK_BD_MEMBERS}
-                />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Filter inside members..."
+                value={insideSearch}
+                onChange={(e) => setInsideSearch(e.target.value)}
+                className="h-8 w-48 pl-8 text-xs"
+              />
+            </div>
+            <select
+              aria-label="Sort currently inside"
+              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+              value={insideSort}
+              onChange={(e) =>
+                setInsideSort(e.target.value as "recent" | "oldest" | "name")
+              }
+            >
+              <option value="recent">Newest Check-In</option>
+              <option value="oldest">Longest Inside</option>
+              <option value="name">Name (A–Z)</option>
+            </select>
+          </div>
+        </CardHeader>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs">
-                  <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={allowDueCheckIn}
-                      onChange={(e) => setAllowDueCheckIn(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-border accent-orange-500"
-                    />
-                    <span>
-                      Allow check-in with outstanding dues (displays reception
-                      warning)
-                    </span>
-                  </label>
-                  <span className="text-[11px] text-muted-foreground">
-                    Duplicate-scan cooldown: {cooldownSeconds}s · Asia/Dhaka
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            {scanFeedback ? (
-              <div
-                role="status"
-                className={
-                  scanFeedback.tone === "error"
-                    ? "flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
-                    : scanFeedback.tone === "warning"
-                      ? "flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-700 dark:text-amber-300"
-                      : "flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                }
-              >
-                {scanFeedback.tone === "error" ? (
-                  <ShieldAlert className="h-4 w-4 shrink-0" />
-                ) : scanFeedback.tone === "warning" ? (
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                )}
-                <span>{scanFeedback.message}</span>
-              </div>
-            ) : null}
-
-            {/* Member Verification Quick Card */}
-            {matchedMember ? (
-              <Card>
-                <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
-                  <div className="flex items-center gap-3.5">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-sm font-bold">
-                      {matchedMember.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={matchedMember.photoUrl}
-                          alt={matchedMember.name}
-                          className="h-full w-full object-cover grayscale"
-                        />
-                      ) : (
-                        matchedMember.photoInitials
-                      )}
-                    </span>
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-foreground">
-                          {matchedMember.name}
-                        </p>
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {matchedMember.memberId} · {matchedMember.phone}
-                        </span>
-                        <StatusBadge
-                          status={matchedMember.membershipStatus}
-                          locale={locale}
-                        />
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {matchedMember.packageName} · Valid until{" "}
-                        {formatDate(matchedMember.validUntil, locale)} · Due:{" "}
-                        <strong className="text-foreground">
-                          {formatBDT(matchedMember.dueAmount, locale)}
-                        </strong>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      onClick={() => handleScan(matchedMember.qrToken)}
-                      className="gap-1.5"
-                    >
-                      {activeSessionForMatched ? (
-                        <>
-                          <LogOut className="h-4 w-4" aria-hidden="true" />
-                          Scan Check-Out
-                        </>
-                      ) : (
-                        <>
-                          <LogIn className="h-4 w-4" aria-hidden="true" />
-                          Scan Check-In
-                        </>
-                      )}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setSelectedMemberId(matchedMember.memberId)}
-                    >
-                      Visit Calendar
-                    </Button>
-                    <Button asChild variant="ghost">
-                      <Link href={ROUTES.admin.payments}>Collect Due</Link>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ) : null}
-
-            {/* Unified Attendance History Table & Filters */}
-            <Card>
-              <CardHeader className="space-y-4">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <CardTitle>
-                      Unified Attendance History ({filteredHistory.length})
-                    </CardTitle>
-                    <CardDescription>
-                      Includes Self Check-In, QR Scanner, and Audited Manual
-                      sessions.
-                    </CardDescription>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => exportAttendanceToCsv(filteredHistory)}
-                    className="gap-1.5"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    Export CSV
-                  </Button>
-                </div>
-
-                {/* Filter Toolbar */}
-                <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-                  <SearchInput
-                    value={historySearch}
-                    onChange={(val) => {
-                      setHistorySearch(val);
-                      setPage(1);
-                    }}
-                    placeholder="Search name, mobile, or MEM ID..."
-                    containerClassName="flex-1"
-                  />
-
-                  <Input
-                    type="date"
-                    value={dateFilter}
-                    onChange={(e) => {
-                      setDateFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    aria-label="Filter by date"
-                    className="h-8 w-full text-xs lg:w-40"
-                  />
-
-                  <select
-                    value={methodFilter}
-                    onChange={(e) => {
-                      setMethodFilter(
-                        e.target.value as "ALL" | AttendanceMethod
-                      );
-                      setPage(1);
-                    }}
-                    aria-label="Filter by attendance method"
-                    className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
-                  >
-                    <option value="ALL">All Methods</option>
-                    <option value="SELF_SERVICE">Self Check-in</option>
-                    <option value="QR_SCANNER">QR Scanner</option>
-                    <option value="ADMIN_MANUAL">Admin Manual</option>
-                  </select>
-
-                  <div className="flex items-center gap-1">
-                    {(["ALL", "INSIDE_GYM", "CHECKED_OUT"] as const).map(
-                      (st) => (
-                        <button
-                          key={st}
+        <CardContent className="p-0">
+          {liveLoading ? (
+            <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Loading live occupancy...
+            </div>
+          ) : insideSessions.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              No members are currently inside the gym.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b bg-muted/40 uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2.5">Member</th>
+                    <th className="px-3 py-2.5">Member ID</th>
+                    <th className="px-3 py-2.5">Phone</th>
+                    <th className="px-3 py-2.5">Check-in Time</th>
+                    <th className="px-3 py-2.5">Time Inside</th>
+                    <th className="px-3 py-2.5">Method</th>
+                    <th className="px-4 py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {insideSessions.map((s) => (
+                    <tr key={s.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-2.5 font-medium text-foreground">
+                        {s.member?.fullName ?? s.memberId}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono">
+                        {s.member?.memberCode ?? "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
+                        {s.member?.phone ?? "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        {formatDhakaTime(s.checkInAt)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono">
+                        <LiveVisitTimer checkInAt={s.checkInAt} />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        {formatMethodLabel(s.checkInMethod)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                        <Button
                           type="button"
-                          onClick={() => {
-                            setStatusFilter(st);
-                            setPage(1);
-                          }}
-                          className={cn(
-                            "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                            statusFilter === st
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-card text-muted-foreground hover:text-foreground"
-                          )}
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setCheckoutTarget(s)}
                         >
-                          {st === "ALL"
-                            ? "All"
-                            : st === "INSIDE_GYM"
+                          <LogOut className="mr-1 h-3.5 w-3.5" />
+                          Checkout
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Today's Attendance History */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle>Today&apos;s Attendance</CardTitle>
+          <CardDescription>
+            All check-in and completed sessions recorded today
+          </CardDescription>
+
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Search name, ID, or mobile..."
+                value={historySearch}
+                onChange={(e) => {
+                  setHistorySearch(e.target.value);
+                  setHistoryPage(1);
+                }}
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+
+            <select
+              aria-label="Filter by method"
+              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+              value={historyMethod}
+              onChange={(e) => {
+                setHistoryMethod(e.target.value);
+                setHistoryPage(1);
+              }}
+            >
+              <option value="ALL">All Methods</option>
+              <option value="QR_SCANNER">QR Scanner</option>
+              <option value="ADMIN_MANUAL">Manual</option>
+              <option value="SELF_SERVICE">Self Check-In</option>
+            </select>
+
+            <select
+              aria-label="Filter by status"
+              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+              value={historyStatus}
+              onChange={(e) => {
+                setHistoryStatus(e.target.value);
+                setHistoryPage(1);
+              }}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="INSIDE_GYM">Inside</option>
+              <option value="CHECKED_OUT">Completed</option>
+            </select>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {historyLoading ? (
+            <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Loading today&apos;s attendance...
+            </div>
+          ) : historyItems.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              No attendance sessions recorded today.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b bg-muted/40 uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2.5">Member</th>
+                    <th className="px-3 py-2.5">Member ID</th>
+                    <th className="px-3 py-2.5">Check-in</th>
+                    <th className="px-3 py-2.5">Check-out</th>
+                    <th className="px-3 py-2.5">Duration</th>
+                    <th className="px-3 py-2.5">Method</th>
+                    <th className="px-4 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {historyItems.map((s) => (
+                    <tr key={s.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-2.5 font-medium text-foreground">
+                        {s.member?.fullName ?? s.memberId}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono">
+                        {s.member?.memberCode ?? "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        {formatDhakaTime(s.checkInAt)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        {s.checkOutAt ? formatDhakaTime(s.checkOutAt) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono">
+                        {s.durationMinutes !== null
+                          ? formatDurationMinutes(s.durationMinutes)
+                          : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        {formatMethodLabel(s.checkInMethod)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5">
+                        <StatusBadge
+                          status={
+                            s.state === "INSIDE_GYM"
+                              ? "active"
+                              : s.state === "CHECKED_OUT"
+                                ? "paid"
+                                : "expired"
+                          }
+                          label={
+                            s.state === "INSIDE_GYM"
                               ? "Inside"
-                              : "Out"}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
+                              : s.state === "CHECKED_OUT"
+                                ? "Completed"
+                                : "Rejected"
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-              <CardContent className="space-y-4">
-                <div className="rounded-md border border-border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent">
-                        <TableHead>Member</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>In / Out</TableHead>
-                        <TableHead>Duration</TableHead>
-                        <TableHead>Methods &amp; Terminal</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {paginatedHistory.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={7}
-                            className="py-8 text-center text-sm text-muted-foreground"
-                          >
-                            No attendance records match your filters.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        paginatedHistory.map((session) => {
-                          const isInside = session.status === "INSIDE_GYM";
-                          return (
-                            <TableRow
-                              key={session.id}
-                              onClick={() =>
-                                setSelectedMemberId(session.memberId)
-                              }
-                              className="cursor-pointer"
-                            >
-                              <TableCell>
-                                <div>
-                                  <p className="text-xs font-semibold text-foreground">
-                                    {session.memberName}
-                                  </p>
-                                  <p className="font-mono text-[11px] text-muted-foreground">
-                                    {session.memberId} · {session.phone}
-                                  </p>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-xs tabular-nums text-muted-foreground">
-                                {formatDhakaDate(session.checkInAt)}
-                              </TableCell>
-                              <TableCell className="text-xs tabular-nums text-foreground">
-                                {formatDhakaTime(session.checkInAt)}
-                                {session.checkOutAt
-                                  ? ` – ${formatDhakaTime(session.checkOutAt)}`
-                                  : ""}
-                              </TableCell>
-                              <TableCell className="text-xs">
-                                {isInside ? (
-                                  <LiveVisitTimer
-                                    checkInAt={session.checkInAt}
-                                  />
-                                ) : session.durationMinutes !== undefined ? (
-                                  <span className="font-mono tabular-nums text-foreground">
-                                    {formatDurationMinutes(
-                                      session.durationMinutes
-                                    )}
-                                  </span>
-                                ) : (
-                                  "—"
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <div className="text-[11px]">
-                                  <p className="font-mono text-foreground">
-                                    In:{" "}
-                                    {session.checkInMethod.replace("_", " ")}
-                                    {session.checkOutMethod
-                                      ? ` · Out: ${session.checkOutMethod.replace("_", " ")}`
-                                      : ""}
-                                  </p>
-                                  {session.terminalName ? (
-                                    <p className="text-muted-foreground">
-                                      {session.terminalName}
-                                    </p>
-                                  ) : null}
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <span
-                                  className={
-                                    isInside
-                                      ? "inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"
-                                      : session.status === "CHECKED_OUT"
-                                        ? "rounded bg-secondary px-2 py-0.5 text-[10px] font-semibold text-secondary-foreground"
-                                        : "rounded bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold text-destructive"
-                                  }
-                                >
-                                  {session.status.replace("_", " ")}
-                                </span>
-                              </TableCell>
-                              <TableCell
-                                className="text-right"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {isInside ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => manualCheckOut(session.id)}
-                                    className="h-7 gap-1 px-2 text-xs"
-                                  >
-                                    <LogOut className="h-3 w-3" />
-                                    Check-Out
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() =>
-                                      setSelectedMemberId(session.memberId)
-                                    }
-                                    className="h-7 px-2 text-xs"
-                                  >
-                                    Details
-                                  </Button>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+          {totalHistoryPages > 1 ? (
+            <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
+              <span>
+                Page {historyPage} of {totalHistoryPages} (
+                {historyMeta?.total ?? 0} sessions)
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={historyPage <= 1}
+                  onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={historyPage >= totalHistoryPages}
+                  onClick={() => setHistoryPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
 
-                {/* Pagination */}
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>
-                    Page {safePage} of {totalPages}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={safePage <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="h-7 px-2.5 text-xs"
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={safePage >= totalPages}
-                      onClick={() =>
-                        setPage((p) => Math.min(totalPages, p + 1))
-                      }
-                      className="h-7 px-2.5 text-xs"
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </>
-        ) : null}
-      </div>
-
-      {/* Audited Manual Attendance Dialog */}
-      <Dialog open={manualModalOpen} onOpenChange={setManualModalOpen}>
-        <DialogContent>
+      {/* Checkout Confirmation Dialog */}
+      <Dialog
+        open={Boolean(checkoutTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCheckoutTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Manual Reception Attendance (Audited)</DialogTitle>
+            <DialogTitle>Confirm Checkout</DialogTitle>
             <DialogDescription>
-              Use when a member forgot their card/phone or a scanner is offline.
-              Staff identity and reason are logged in the audit trail.
+              Check out{" "}
+              <span className="font-semibold text-foreground">
+                {checkoutTarget?.member?.fullName}
+              </span>{" "}
+              (checked in at{" "}
+              {checkoutTarget ? formatDhakaTime(checkoutTarget.checkInAt) : ""})?
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleManualSubmit} className="space-y-4">
-            <FormField id="man-member" label="Select Member" required>
-              <select
-                id="man-member"
-                value={manualMemberId}
-                onChange={(e) => setManualMemberId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
-              >
-                {MOCK_BD_MEMBERS.map((m) => (
-                  <option key={m.memberId} value={m.memberId}>
-                    {m.name} ({m.memberId} · {m.phone})
-                  </option>
-                ))}
-              </select>
-            </FormField>
-
-            <FormField id="man-staff" label="Authorized Staff Name" required>
-              <Input
-                id="man-staff"
-                value={manualStaffName}
-                onChange={(e) => setManualStaffName(e.target.value)}
-                required
-              />
-            </FormField>
-
-            <FormField id="man-reason" label="Reason for Manual Entry" required>
-              <Input
-                id="man-reason"
-                value={manualReason}
-                onChange={(e) => setManualReason(e.target.value)}
-                placeholder="e.g., Forgot physical ID card"
-                required
-              />
-            </FormField>
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setManualModalOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit">Record Audited Entry</Button>
-            </div>
-          </form>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCheckoutTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={checkOutMutation.isPending}
+              onClick={handleConfirmCheckout}
+            >
+              {checkOutMutation.isPending ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : null}
+              Confirm Checkout
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
-
-      <MemberAttendanceDrawer
-        memberId={selectedMemberId}
-        sessions={sessions}
-        onClose={() => setSelectedMemberId(null)}
-      />
-    </>
+    </div>
   );
 }
