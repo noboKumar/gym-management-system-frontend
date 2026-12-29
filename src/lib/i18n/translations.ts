@@ -12,6 +12,7 @@ export const TRANSLATIONS = {
     },
     nav: {
       Dashboard: "Dashboard",
+      "Member Requests": "Member Requests",
       Members: "Members",
       "Membership Cards": "Membership Cards",
       Memberships: "Memberships & Renewals",
@@ -62,6 +63,7 @@ export const TRANSLATIONS = {
     },
     nav: {
       Dashboard: "ড্যাশবোর্ড",
+      "Member Requests": "সদস্য আবেদন",
       Members: "সদস্য তালিকা",
       "Membership Cards": "মেম্বারশিপ কার্ড",
       Memberships: "মেয়াদ ও নবায়ন",

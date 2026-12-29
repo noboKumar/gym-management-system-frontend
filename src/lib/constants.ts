@@ -42,7 +42,9 @@ export const ROUTES = {
   },
   admin: {
     dashboard: "/admin/dashboard",
+    memberRequests: "/admin/member-requests",
     members: "/admin/members",
+    memberDetail: (memberId: string) => `/admin/members/${memberId}`,
     membershipCards: "/admin/membership-cards",
     memberships: "/admin/memberships",
     attendance: "/admin/attendance",

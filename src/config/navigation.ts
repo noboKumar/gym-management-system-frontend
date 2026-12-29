@@ -18,6 +18,7 @@ import {
   Sparkles,
   TrendingDown,
   UserCog,
+  UserPlus,
   Users,
   Wallet,
 } from "lucide-react";
@@ -107,6 +108,11 @@ export const adminNavigation: NavGroup[] = [
   {
     label: "Front Desk & Members",
     items: [
+      {
+        title: "Member Requests",
+        href: ROUTES.admin.memberRequests,
+        icon: UserPlus,
+      },
       { title: "Members", href: ROUTES.admin.members, icon: Users },
       {
         title: "Membership Cards",

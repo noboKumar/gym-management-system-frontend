@@ -4,6 +4,8 @@ import {
   type CreateJoinRequestPayload,
   type CreateMemberPayload,
   type ListMembersParams,
+  type RenewMembershipPayload,
+  type WalkInRegistrationPayload,
 } from "./members.api";
 
 export const memberKeys = {
@@ -32,6 +34,14 @@ export function useMembersQuery(params?: ListMembersParams, enabled = true) {
   });
 }
 
+export function useMemberDetailQuery(memberId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: memberKeys.detail(memberId ?? ""),
+    queryFn: ({ signal }) => membersApi.getById(memberId!, signal),
+    enabled: Boolean(memberId) && enabled,
+  });
+}
+
 export function useJoinRequestsQuery(enabled = true) {
   return useQuery({
     queryKey: memberKeys.joinRequests(),
@@ -54,8 +64,17 @@ export function useMembershipApplicationsQuery(
 export function useApproveApplicationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, notes }: { id: string; notes?: string }) =>
-      membersApi.approveApplication(id, notes),
+    mutationFn: ({
+      id,
+      planId,
+      startDate,
+      notes,
+    }: {
+      id: string;
+      planId?: string;
+      startDate?: string;
+      notes?: string;
+    }) => membersApi.approveApplication(id, { planId, startDate, notes }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
       void queryClient.invalidateQueries({ queryKey: memberKeys.all });
@@ -86,6 +105,22 @@ export function useSubmitJoinRequestMutation() {
       membersApi.submitJoinRequest(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: memberKeys.joinRequests() });
+      void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
+    },
+  });
+}
+
+export function useWalkInRegistrationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: WalkInRegistrationPayload) =>
+      membersApi.registerWalkIn(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["membership-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 }
@@ -132,12 +167,75 @@ export function useMembershipPlansQuery(includeInactive = false, enabled = true)
 }
 
 export function useMembershipsQuery(
-  params?: { memberId?: string; status?: string; page?: number; limit?: number },
+  params?: {
+    memberId?: string;
+    status?: string;
+    bucket?: string;
+    page?: number;
+    limit?: number;
+  },
   enabled = true
 ) {
   return useQuery({
     queryKey: memberKeys.memberships(params),
     queryFn: ({ signal }) => membersApi.listMemberships(params, signal),
     enabled,
+  });
+}
+
+export function useRenewMembershipMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      membershipId,
+      payload,
+    }: {
+      membershipId: string;
+      payload?: RenewMembershipPayload;
+    }) => membersApi.renewMembership(membershipId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
+export function useFreezeMembershipMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      membershipId,
+      frozenUntil,
+      notes,
+    }: {
+      membershipId: string;
+      frozenUntil?: string;
+      notes?: string;
+    }) => membersApi.freezeMembership(membershipId, { frozenUntil, notes }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
+export function useUnfreezeMembershipMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      membershipId,
+      notes,
+    }: {
+      membershipId: string;
+      notes?: string;
+    }) => membersApi.unfreezeMembership(membershipId, notes),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
   });
 }

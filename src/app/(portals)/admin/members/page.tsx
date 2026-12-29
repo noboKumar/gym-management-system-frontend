@@ -1,18 +1,24 @@
 "use client";
 
 import * as React from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, UserPlus, X } from "lucide-react";
-import { useForm, useWatch } from "react-hook-form";
-import { z } from "zod";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowUpRight,
+  CheckCircle2,
+  Loader2,
+  Snowflake,
+  UserPlus,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
-import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { SearchInput } from "@/components/shared/search-input";
+import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
-import type { StatusVariant } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,55 +27,33 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { membersApi, type MemberDto } from "@/features/members/members.api";
-import {
-  memberKeys,
-  useApproveMemberMutation,
-  useMembershipPlansQuery,
-  useMembersQuery,
-  useRejectMemberMutation,
-} from "@/features/members/members.queries";
-import { paymentsApi } from "@/features/payments/payments.api";
-import {
-  formatBDT,
-  formatDate,
-  isValidBDPhone,
-  normalizeBDPhone,
-} from "@/lib/utils";
+import type {
+  MemberListItemDto,
+  MembersListStats,
+} from "@/features/members/members.api";
+import { useMembersQuery } from "@/features/members/members.queries";
+import { ROUTES } from "@/lib/constants";
+import { formatBDT, formatDate } from "@/lib/utils";
+import type { StatusVariant } from "@/types";
 
-const registerMemberSchema = z.object({
-  name: z.string().trim().min(2, "Member name is required."),
-  phone: z
-    .string()
-    .trim()
-    .refine(isValidBDPhone, "Enter a valid BD mobile (01XXXXXXXXX or +8801XXXXXXXXX)."),
-  email: z
-    .string()
-    .trim()
-    .email("Enter a valid email or leave blank.")
-    .optional()
-    .or(z.literal("")),
-  gender: z.enum(["Male", "Female", "Other"]),
-  age: z.number().min(12, "Minimum age 12").max(90, "Invalid age"),
-  emergencyContact: z
-    .string()
-    .trim()
-    .refine(isValidBDPhone, "Enter valid emergency BD mobile."),
-  address: z.string().trim().min(3, "Address is required."),
-  packageId: z.string().min(1, "Select a package."),
-  discount: z.number().min(0, "Cannot be negative."),
-  paidNow: z.number().min(0, "Cannot be negative."),
-});
+const PAGE_SIZE = 10;
 
-type RegisterMemberValues = z.infer<typeof registerMemberSchema>;
-
-function mapStatus(s: string | undefined): StatusVariant {
-  const lower = (s ?? "pending").toLowerCase();
-  if (lower === "active" || lower === "approved") return "active";
-  if (lower === "expired" || lower === "rejected") return "expired";
+function mapMembershipStatus(status: string | undefined): StatusVariant {
+  const lower = (status ?? "pending").toLowerCase();
+  if (lower === "active") return "active";
   if (lower === "frozen") return "frozen";
+  if (lower === "expired" || lower === "cancelled") return "expired";
+  if (lower === "suspended") return "suspended";
   return "pending";
+}
+
+function mapPaymentStatus(status: string | undefined): StatusVariant {
+  const lower = (status ?? "unpaid").toLowerCase();
+  if (lower === "paid") return "paid";
+  if (lower === "partially_paid") return "partially_paid";
+  if (lower === "overdue") return "overdue";
+  if (lower === "refunded") return "refunded";
+  return "unpaid";
 }
 
 function getInitials(name: string): string {
@@ -81,156 +65,129 @@ function getInitials(name: string): string {
 
 export default function AdminMembersPage() {
   const { locale } = useLanguage();
-  const queryClient = useQueryClient();
-  const [search, setSearch] = React.useState("");
-  const [showForm, setShowForm] = React.useState(false);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const router = useRouter();
 
-  const { data: membersRes, isLoading } = useMembersQuery({
-    page: 1,
-    limit: 50,
+  const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState<string>("");
+  const [paymentFilter, setPaymentFilter] = React.useState<string>("");
+  const [expiryFilter, setExpiryFilter] = React.useState<
+    "" | "today" | "3d" | "7d" | "expired"
+  >("");
+  const [page, setPage] = React.useState(1);
+
+  const { data: membersRes, isLoading, isError, error } = useMembersQuery({
+    page,
+    limit: PAGE_SIZE,
+    approvalStatus: "APPROVED",
     search: search.trim() || undefined,
+    status: statusFilter || undefined,
+    paymentStatus: paymentFilter || undefined,
+    expiryBucket: expiryFilter || undefined,
   });
-  const { data: plans } = useMembershipPlansQuery();
-  const approveMutation = useApproveMemberMutation();
-  const rejectMutation = useRejectMemberMutation();
 
   const members = membersRes?.data ?? [];
+  const meta = membersRes?.meta;
+  const stats = (meta?.stats as MembersListStats | undefined) ?? {
+    totalApproved: 0,
+    activeCount: 0,
+    frozenCount: 0,
+    expiredCount: 0,
+    withDuesCount: 0,
+  };
+  const totalPages = Math.max(1, meta?.totalPages ?? 1);
 
-  const {
-    register,
-    handleSubmit,
-    control,
-    reset,
-    setValue,
-    formState: { errors },
-  } = useForm<RegisterMemberValues>({
-    resolver: zodResolver(registerMemberSchema),
-    defaultValues: {
-      name: "",
-      phone: "",
-      email: "",
-      gender: "Male",
-      age: 25,
-      emergencyContact: "",
-      address: "",
-      packageId: "",
-      discount: 0,
-      paidNow: 0,
-    },
-  });
+  const hasFilters = Boolean(
+    search.trim() || statusFilter || paymentFilter || expiryFilter
+  );
 
-  React.useEffect(() => {
-    if (plans && plans.length > 0) {
-      setValue("packageId", plans[0].id);
-    }
-  }, [plans, setValue]);
-
-  const selectedPackageId = useWatch({ control, name: "packageId" });
-  const discount = useWatch({ control, name: "discount" }) || 0;
-  const paidNow = useWatch({ control, name: "paidNow" }) || 0;
-
-  const selectedPackage =
-    (plans ?? []).find((p) => p.id === selectedPackageId) ?? plans?.[0];
-
-  const packagePrice = Number(selectedPackage?.priceBdt ?? 0);
-  const admissionFee = Number(selectedPackage?.registrationFeeBdt ?? 0);
-  const netPayable = Math.max(0, packagePrice + admissionFee - discount);
-  const computedDue = Math.max(0, netPayable - paidNow);
-
-  const onSubmit = async (values: RegisterMemberValues) => {
-    setSubmitError(null);
-    setIsSubmitting(true);
-    try {
-      const created = await membersApi.create({
-        fullName: values.name,
-        phone: normalizeBDPhone(values.phone),
-        email: values.email || undefined,
-        gender: values.gender,
-        address: values.address,
-        emergencyContactPhone: normalizeBDPhone(values.emergencyContact),
-        autoApprove: true,
-      });
-
-      if (values.packageId) {
-        const membership = await membersApi.createMembership({
-          memberId: created.id,
-          planId: values.packageId,
-          discountBdt: values.discount,
-          includeRegistrationFee: true,
-        });
-
-        if (values.paidNow > 0) {
-          await paymentsApi.create({
-            memberId: created.id,
-            membershipId: membership.id,
-            purpose: "MEMBERSHIP",
-            method: "CASH",
-            amountBdt: values.paidNow,
-            verifyImmediately: true,
-          });
-        }
-      }
-
-      await queryClient.invalidateQueries({ queryKey: memberKeys.all });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      await queryClient.invalidateQueries({ queryKey: ["payments"] });
-      setShowForm(false);
-      reset();
-    } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : "Failed to register member."
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("");
+    setPaymentFilter("");
+    setExpiryFilter("");
+    setPage(1);
   };
 
-  const columns: DataTableColumn<MemberDto>[] = [
+  const columns: DataTableColumn<MemberListItemDto>[] = [
     {
       id: "member",
       header: locale === "bn" ? "সদস্য" : "Member",
       cell: (row) => (
-        <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => router.push(ROUTES.admin.memberDetail(row.id))}
+          className="flex items-center gap-2.5 text-left hover:underline"
+        >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
             {getInitials(row.fullName)}
           </span>
           <div>
             <p className="text-xs font-semibold text-foreground">{row.fullName}</p>
             <p className="font-mono text-[11px] text-muted-foreground">
-              {row.memberCode} · {row.phone}
+              {row.memberCode}
             </p>
           </div>
+        </button>
+      ),
+    },
+    {
+      id: "contact",
+      header: locale === "bn" ? "যোগাযোগ" : "Contact",
+      cell: (row) => (
+        <div>
+          <p className="font-mono text-xs text-foreground">{row.phone}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {row.email ?? "No email"}
+          </p>
         </div>
       ),
     },
     {
       id: "joined",
-      header: locale === "bn" ? "যোগদানের তারিখ" : "Joined",
+      header: locale === "bn" ? "যোগদান ও মেয়াদ" : "Joined / Expiry",
       cell: (row) => (
-        <div>
-          <p className="text-xs font-medium text-foreground">
-            {formatDate(row.createdAt, locale)}
+        <div className="text-xs">
+          <p className="text-foreground">
+            Joined {formatDate(row.createdAt, locale)}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            {row.email ?? row.address ?? "—"}
+            {row.expiryDate
+              ? `Expires ${formatDate(row.expiryDate, locale)}`
+              : "No membership"}
           </p>
         </div>
       ),
     },
     {
-      id: "approval",
-      header: locale === "bn" ? "অনুমোদন" : "Approval",
+      id: "membershipStatus",
+      header: locale === "bn" ? "সদস্যপদ" : "Membership",
       cell: (row) => (
-        <StatusBadge status={mapStatus(row.approvalStatus)} locale={locale} />
+        <StatusBadge status={mapMembershipStatus(row.status)} locale={locale} />
       ),
     },
     {
-      id: "membershipStatus",
-      header: locale === "bn" ? "সদস্যপদ" : "Status",
+      id: "paymentStatus",
+      header: locale === "bn" ? "পেমেন্ট" : "Payment",
       cell: (row) => (
-        <StatusBadge status={mapStatus(row.status)} locale={locale} />
+        <StatusBadge
+          status={mapPaymentStatus(row.paymentStatus)}
+          locale={locale}
+        />
+      ),
+    },
+    {
+      id: "dues",
+      header: locale === "bn" ? "বকেয়া" : "Outstanding Due",
+      cell: (row) => (
+        <span
+          className={
+            row.outstandingDueBdt > 0
+              ? "text-xs font-semibold tabular-nums text-destructive"
+              : "text-xs tabular-nums text-muted-foreground"
+          }
+        >
+          {formatBDT(row.outstandingDueBdt, locale)}
+        </span>
       ),
     },
     {
@@ -238,252 +195,202 @@ export default function AdminMembersPage() {
       header: locale === "bn" ? "অ্যাকশন" : "Actions",
       headerClassName: "text-right",
       cellClassName: "text-right",
-      cell: (row) =>
-        row.approvalStatus === "PENDING" ? (
-          <div className="inline-flex items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={approveMutation.isPending}
-              onClick={() => approveMutation.mutate(row.id)}
-              className="h-7 gap-1 px-2 text-[11px]"
-            >
-              <Check className="h-3 w-3 text-emerald-500" />
-              Approve
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={rejectMutation.isPending}
-              onClick={() => rejectMutation.mutate(row.id)}
-              className="h-7 gap-1 px-2 text-[11px]"
-            >
-              <X className="h-3 w-3 text-destructive" />
-              Reject
-            </Button>
-          </div>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">—</span>
-        ),
+      cell: (row) => (
+        <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Link href={ROUTES.admin.memberDetail(row.id)}>
+            Manage
+            <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
+        </Button>
+      ),
     },
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={locale === "bn" ? "সদস্য ব্যবস্থাপনা" : "Members & Walk-In Registration"}
-        description={
-          locale === "bn"
-            ? "মোবাইল নম্বর দিয়ে দ্রুত ভর্তি, প্যাকেজ ও বকেয়া হিসাব পরিচালনা করুন।"
-            : "Register walk-in members with Bangladeshi mobile numbers, partial payments, and separate membership/payment states."
-        }
+        title={locale === "bn" ? "অনুমোদিত সদস্য তালিকা" : "Approved Members Directory"}
+        description="Manage approved gym members, membership statuses, independent payment balances, and individual profiles."
         actions={
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setShowForm((prev) => !prev)}
-          >
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            {showForm
-              ? "Close Registration"
-              : locale === "bn"
-                ? "নতুন সদস্য ভর্তি"
-                : "Register Walk-In Member"}
+          <Button asChild size="sm" variant="outline" className="gap-1.5">
+            <Link href={ROUTES.admin.memberRequests}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Requests &amp; Walk-In
+            </Link>
           </Button>
         }
       />
 
-      {showForm ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Quick Walk-In Member Registration</CardTitle>
-            <CardDescription>
-              Mobile number is the primary identifier. Email is optional.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {submitError ? (
-              <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-                {submitError}
-              </div>
-            ) : null}
-            <form
-              onSubmit={handleSubmit(onSubmit)}
-              noValidate
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              <FormField
-                id="reg-name"
-                label="Full Name"
-                required
-                error={errors.name?.message}
-              >
-                <Input id="reg-name" placeholder="e.g., Arif Rahman" {...register("name")} />
-              </FormField>
-
-              <FormField
-                id="reg-phone"
-                label="BD Mobile Number"
-                required
-                hint="01XXXXXXXXX or +8801XXXXXXXXX"
-                error={errors.phone?.message}
-              >
-                <Input id="reg-phone" placeholder="01712345678" {...register("phone")} />
-              </FormField>
-
-              <FormField
-                id="reg-email"
-                label="Email (Optional)"
-                error={errors.email?.message}
-              >
-                <Input
-                  id="reg-email"
-                  type="email"
-                  placeholder="optional@example.bd"
-                  {...register("email")}
-                />
-              </FormField>
-
-              <FormField id="reg-gender" label="Gender" required>
-                <select
-                  id="reg-gender"
-                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
-                  {...register("gender")}
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </FormField>
-
-              <FormField
-                id="reg-age"
-                label="Age"
-                required
-                error={errors.age?.message}
-              >
-                <Input
-                  id="reg-age"
-                  type="number"
-                  {...register("age", { valueAsNumber: true })}
-                />
-              </FormField>
-
-              <FormField
-                id="reg-emergency"
-                label="Emergency Mobile"
-                required
-                error={errors.emergencyContact?.message}
-              >
-                <Input
-                  id="reg-emergency"
-                  placeholder="01811223344"
-                  {...register("emergencyContact")}
-                />
-              </FormField>
-
-              <FormField
-                id="reg-address"
-                label="Address"
-                required
-                error={errors.address?.message}
-                className="sm:col-span-2"
-              >
-                <Input
-                  id="reg-address"
-                  placeholder="House / Road / Area, Dhaka"
-                  {...register("address")}
-                />
-              </FormField>
-
-              <FormField id="reg-package" label="Membership Package" required>
-                <select
-                  id="reg-package"
-                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm"
-                  {...register("packageId")}
-                >
-                  {(plans ?? []).map((pkg) => (
-                    <option key={pkg.id} value={pkg.id}>
-                      {pkg.name} ({formatBDT(Number(pkg.priceBdt))} + Adm {formatBDT(Number(pkg.registrationFeeBdt))})
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField
-                id="reg-discount"
-                label="Discount (৳)"
-                error={errors.discount?.message}
-              >
-                <Input
-                  id="reg-discount"
-                  type="number"
-                  {...register("discount", { valueAsNumber: true })}
-                />
-              </FormField>
-
-              <FormField
-                id="reg-paid"
-                label="Initial Payment Collected (৳)"
-                hint={`Net payable: ${formatBDT(netPayable)} · Due: ${formatBDT(computedDue)}`}
-                error={errors.paidNow?.message}
-              >
-                <Input
-                  id="reg-paid"
-                  type="number"
-                  {...register("paidNow", { valueAsNumber: true })}
-                />
-              </FormField>
-
-              <div className="flex items-end sm:col-span-2 lg:col-span-3">
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    "Save & Generate Member ID"
-                  )}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      ) : null}
+      <section
+        aria-label="Member directory statistics"
+        className="grid grid-cols-2 gap-4 lg:grid-cols-5"
+      >
+        <StatCard
+          label="Approved Members"
+          value={String(stats.totalApproved)}
+          description="Total approved accounts"
+          icon={Users}
+        />
+        <StatCard
+          label="Active"
+          value={String(stats.activeCount)}
+          description="Active memberships"
+          icon={CheckCircle2}
+        />
+        <StatCard
+          label="Frozen"
+          value={String(stats.frozenCount)}
+          description="Temporarily paused"
+          icon={Snowflake}
+        />
+        <StatCard
+          label="Expired"
+          value={String(stats.expiredCount)}
+          description="Needs renewal"
+          icon={XCircle}
+        />
+        <StatCard
+          label="With Dues"
+          value={String(stats.withDuesCount)}
+          description="Outstanding balances"
+          icon={AlertCircle}
+        />
+      </section>
 
       <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle>Member Directory ({members.length})</CardTitle>
-            <CardDescription>
-              Search by mobile number (017...), Member ID (MEM-...), or name.
-            </CardDescription>
+        <CardHeader className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Members ({meta?.total ?? members.length})</CardTitle>
+              <CardDescription>
+                Click any member to view full membership history, payments,
+                attendance, PT, and digital ID card.
+              </CardDescription>
+            </div>
+            <SearchInput
+              value={search}
+              onChange={(val) => {
+                setSearch(val);
+                setPage(1);
+              }}
+              placeholder="Search name, phone, or IH ID..."
+              containerClassName="w-full sm:w-72"
+            />
           </div>
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search mobile or MEM ID..."
-            containerClassName="w-full sm:w-64"
-          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by membership status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
+            >
+              <option value="">All Membership Statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="FROZEN">Frozen</option>
+              <option value="EXPIRED">Expired</option>
+              <option value="PENDING">Pending Activation</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+
+            <select
+              aria-label="Filter by payment status"
+              value={paymentFilter}
+              onChange={(e) => {
+                setPaymentFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
+            >
+              <option value="">All Payment Statuses</option>
+              <option value="PAID">Paid</option>
+              <option value="PARTIALLY_PAID">Partial</option>
+              <option value="UNPAID">Due / Unpaid</option>
+              <option value="OVERDUE">Overdue</option>
+            </select>
+
+            <select
+              aria-label="Filter by expiry window"
+              value={expiryFilter}
+              onChange={(e) => {
+                setExpiryFilter(e.target.value as typeof expiryFilter);
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
+            >
+              <option value="">All Expiry Dates</option>
+              <option value="today">Expiring Today</option>
+              <option value="3d">Within 3 Days</option>
+              <option value="7d">Within 7 Days</option>
+              <option value="expired">Already Expired</option>
+            </select>
+
+            {hasFilters ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={clearFilters}
+                className="h-8 text-xs"
+              >
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
         </CardHeader>
-        <CardContent>
+
+        <CardContent className="space-y-4">
           {isLoading ? (
             <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
-              <span>Loading members...</span>
+              <span>Loading approved members...</span>
+            </div>
+          ) : isError ? (
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive">
+              {error instanceof Error
+                ? error.message
+                : "Failed to load members directory."}
             </div>
           ) : (
             <DataTable
               data={members}
               columns={columns}
               keyExtractor={(row) => row.id}
-              emptyTitle="No matching members"
-              emptyDescription="Try searching by another mobile number or Member ID."
+              emptyTitle="No matching approved members"
+              emptyDescription="Adjust filters or approve pending requests in Member Requests."
             />
           )}
+
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>
