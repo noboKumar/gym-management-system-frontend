@@ -19,6 +19,9 @@ export function usePaymentsQuery(
     method?: PaymentMethod;
     verificationStatus?: PaymentVerificationStatus;
     search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sortOrder?: "asc" | "desc";
   },
   enabled = true
 ) {

@@ -119,9 +119,17 @@ export const adminNavigation: NavGroup[] = [
         href: ROUTES.admin.membershipCards,
         icon: IdCard,
       },
-      { title: "Memberships", href: ROUTES.admin.memberships, icon: Receipt },
+      {
+        title: "Membership Fees",
+        href: ROUTES.admin.membershipFees,
+        icon: Receipt,
+      },
       { title: "Attendance", href: ROUTES.admin.attendance, icon: QrCode },
-      { title: "Payments", href: ROUTES.admin.payments, icon: CreditCard },
+      {
+        title: "Payments & Receipts",
+        href: ROUTES.admin.payments,
+        icon: CreditCard,
+      },
     ],
   },
   {

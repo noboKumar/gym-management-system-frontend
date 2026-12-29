@@ -29,6 +29,8 @@ export interface PaymentDto {
   membershipId: string | null;
   ptEnrollmentId: string | null;
   receiptNo: string;
+  receiptNumber?: string;
+  planName?: string | null;
   purpose: PaymentPurpose;
   method: PaymentMethod;
   amountBdt: string | number;
@@ -68,6 +70,9 @@ export const paymentsApi = {
       method?: PaymentMethod;
       verificationStatus?: PaymentVerificationStatus;
       search?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      sortOrder?: "asc" | "desc";
     },
     signal?: AbortSignal
   ) =>
