@@ -3,6 +3,7 @@ import {
   membersApi,
   type CreateJoinRequestPayload,
   type CreateMemberPayload,
+  type ListApplicationsParams,
   type ListMembersParams,
   type RenewMembershipPayload,
   type WalkInRegistrationPayload,
@@ -51,12 +52,12 @@ export function useJoinRequestsQuery(enabled = true) {
 }
 
 export function useMembershipApplicationsQuery(
-  status?: "PENDING" | "APPROVED" | "REJECTED",
+  params?: ListApplicationsParams,
   enabled = true
 ) {
   return useQuery({
-    queryKey: ["membership-applications", status ?? "ALL"],
-    queryFn: ({ signal }) => membersApi.listApplications(status, signal),
+    queryKey: ["membership-applications", params ?? {}],
+    queryFn: ({ signal }) => membersApi.listApplications(params, signal),
     enabled,
   });
 }

@@ -159,6 +159,16 @@ export interface JoinRequestDto {
   createdAt: string;
 }
 
+export type ApplicationSortOrder = "latest" | "oldest";
+
+export interface ListApplicationsParams {
+  status?: "PENDING" | "APPROVED" | "REJECTED";
+  sort?: ApplicationSortOrder;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
 export interface ListMembersParams {
   page?: number;
   limit?: number;
@@ -265,11 +275,11 @@ export const membersApi = {
     apiClient.get<JoinRequestDto[]>("/membership-applications", { signal }),
 
   listApplications: (
-    status?: "PENDING" | "APPROVED" | "REJECTED",
+    params?: ListApplicationsParams,
     signal?: AbortSignal
   ) =>
-    apiClient.get<JoinRequestDto[]>("/membership-applications", {
-      params: status ? { status } : undefined,
+    apiClient.getWithMeta<JoinRequestDto[]>("/membership-applications", {
+      params: params as Record<string, string | number | undefined>,
       signal,
     }),
 

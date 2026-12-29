@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Eye, Loader2, UserPlus, X } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
@@ -29,7 +30,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { JoinRequestDto } from "@/features/members/members.api";
+import type {
+  ApplicationSortOrder,
+  JoinRequestDto,
+} from "@/features/members/members.api";
 import {
   useApproveApplicationMutation,
   useMembershipApplicationsQuery,
@@ -88,12 +92,39 @@ function getInitials(name: string): string {
 
 export default function AdminMemberRequestsPage() {
   const { locale } = useLanguage();
-  const [statusFilter, setStatusFilter] = React.useState<
-    "ALL" | "PENDING" | "APPROVED" | "REJECTED"
-  >("ALL");
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const urlSort = searchParams.get("sort");
+  const urlStatus = searchParams.get("status");
+  const urlPage = Number(searchParams.get("page") ?? "1");
+
+  const sortOrder: ApplicationSortOrder = urlSort === "oldest" ? "oldest" : "latest";
+  const statusFilter: "ALL" | "PENDING" | "APPROVED" | "REJECTED" =
+    urlStatus === "PENDING" || urlStatus === "APPROVED" || urlStatus === "REJECTED"
+      ? urlStatus
+      : "ALL";
+  const page = Number.isFinite(urlPage) && urlPage > 0 ? urlPage : 1;
+
+  const [search, setSearch] = React.useState(searchParams.get("search") ?? "");
   const [showWalkInForm, setShowWalkInForm] = React.useState(false);
+
+  const updateQueryParams = React.useCallback(
+    (updates: Record<string, string | undefined>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (!value || value === "ALL") {
+          next.delete(key);
+        } else {
+          next.set(key, value);
+        }
+      }
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams]
+  );
 
   const [notice, setNotice] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -104,13 +135,20 @@ export default function AdminMemberRequestsPage() {
   const [rejectionReason, setRejectionReason] = React.useState("");
 
   const {
-    data: applications = [],
+    data: applicationsRes,
     isLoading,
     isError,
     error,
-  } = useMembershipApplicationsQuery(
-    statusFilter === "ALL" ? undefined : statusFilter
-  );
+  } = useMembershipApplicationsQuery({
+    status: statusFilter === "ALL" ? undefined : statusFilter,
+    sort: sortOrder,
+    search: search.trim() || undefined,
+    page,
+    limit: PAGE_SIZE,
+  });
+  const applications = applicationsRes?.data ?? [];
+  const meta = applicationsRes?.meta;
+  const totalPages = Math.max(1, meta?.totalPages ?? 1);
   const { data: plans = [] } = useMembershipPlansQuery();
 
   const approveMutation = useApproveApplicationMutation();
@@ -173,23 +211,7 @@ export default function AdminMemberRequestsPage() {
       : 0;
   const computedDue = Math.max(0, netPayable - effectivePaid);
 
-  const filteredApplications = React.useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return applications;
-    return applications.filter(
-      (a) =>
-        a.fullName.toLowerCase().includes(q) ||
-        a.phone.includes(q) ||
-        (a.email?.toLowerCase().includes(q) ?? false)
-    );
-  }, [applications, search]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredApplications.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paginatedApps = filteredApplications.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  );
 
   const onWalkInSubmit = async (values: WalkInFormValues) => {
     setErrorMsg(null);
@@ -626,22 +648,36 @@ export default function AdminMemberRequestsPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>
-                Membership Applications ({filteredApplications.length})
+                Membership Applications ({meta?.total ?? applications.length})
               </CardTitle>
               <CardDescription>
                 Pending applications do not appear in the Members directory until
                 approved by an administrator.
               </CardDescription>
             </div>
-            <SearchInput
-              value={search}
-              onChange={(val) => {
-                setSearch(val);
-                setPage(1);
-              }}
-              placeholder="Search name, phone, email..."
-              containerClassName="w-full sm:w-64"
-            />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <SearchInput
+                value={search}
+                onChange={(val) => {
+                  setSearch(val);
+                  updateQueryParams({ search: val.trim() || undefined, page: "1" });
+                }}
+                placeholder="Search name, phone, email..."
+                containerClassName="w-full sm:w-64"
+              />
+              <select
+                aria-label="Sort applications"
+                value={sortOrder}
+                onChange={(e) => {
+                  const nextSort = e.target.value === "oldest" ? "oldest" : "latest";
+                  updateQueryParams({ sort: nextSort, page: "1" });
+                }}
+                className="h-9 rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground"
+              >
+                <option value="latest">Latest First</option>
+                <option value="oldest">Oldest First</option>
+              </select>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -650,8 +686,7 @@ export default function AdminMemberRequestsPage() {
                 key={status}
                 type="button"
                 onClick={() => {
-                  setStatusFilter(status);
-                  setPage(1);
+                  updateQueryParams({ status, page: "1" });
                 }}
                 className={cn(
                   "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
@@ -679,7 +714,7 @@ export default function AdminMemberRequestsPage() {
             </div>
           ) : (
             <DataTable
-              data={paginatedApps}
+              data={applications}
               columns={columns}
               keyExtractor={(row) => row.id}
               emptyTitle="No membership requests"
@@ -698,7 +733,9 @@ export default function AdminMemberRequestsPage() {
                   size="sm"
                   variant="outline"
                   disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() =>
+                    updateQueryParams({ page: String(Math.max(1, safePage - 1)) })
+                  }
                 >
                   Previous
                 </Button>
@@ -707,7 +744,11 @@ export default function AdminMemberRequestsPage() {
                   size="sm"
                   variant="outline"
                   disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() =>
+                    updateQueryParams({
+                      page: String(Math.min(totalPages, safePage + 1)),
+                    })
+                  }
                 >
                   Next
                 </Button>
